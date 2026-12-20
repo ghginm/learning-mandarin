@@ -1,0 +1,59 @@
+{% extends "base.html" %}
+{% block content %}
+<h1>{{ T("Прогресс", "Progress") }}</h1>
+
+<section class="grid3">
+  <div class="card"><h3>{{ T("Всего занятий", "Total study time") }}</h3><p class="stat"><b>{{ total_minutes|minutes }}</b></p>
+    <p class="muted small">{{ T("На этой неделе:", "This week:") }} {{ week.minutes|minutes }} {{ T("из", "of") }} {{ week.target|minutes }}</p></div>
+  <div class="card"><h3>{{ T("Выражения", "Expressions") }}</h3>
+    <p class="stat"><b>{{ vc.get('familiar', 0) }}</b> {{ T("уверенно", "confident") }} · <b>{{ vc.get('learning', 0) }}</b> {{ T("учу", "learning") }} · <b>{{ vc.get('introduced', 0) }}</b> {{ T("знакомо", "introduced") }}</p>
+    <p class="muted small">{{ T("Подготовлено, но ещё не изучалось:", "Prepared but not studied yet:") }} {{ vc.get('new', 0) }}. {{ T("Статус берётся из Anki: «уверенно» — интервал ≥ 21 дня.", "Status comes from Anki: \"confident\" means an interval of ≥ 21 days.") }}</p></div>
+  <div class="card"><h3>{{ T("Слова", "Words") }}</h3><p class="stat"><b>{{ vc.words_known_from_notes }}</b> {{ T("из ваших заметок", "from your notes") }}</p>
+    <p class="muted small">{{ T("Со словарными значениями:", "With dictionary meanings:") }} {{ vc.words_with_meaning }}. {{ T("Используются при отборе нового материала.", "Used when selecting new material.") }}</p></div>
+</section>
+
+<section class="card">
+  <h3>{{ T("Минуты по неделям", "Minutes per week") }}</h3>
+  <div class="bars">
+    {% for h in hist %}
+    <div class="bcol"><div class="bval" style="height: {{ (100 * h.minutes / hist_max)|round|int }}%" title="{{ h.minutes }} {{ T('мин', 'min') }}"></div><span>{{ h.label }}</span><b class="small">{{ h.minutes }}</b></div>
+    {% endfor %}
+  </div>
+</section>
+
+<h2>{{ T("Модули", "Modules") }}</h2>
+<table class="tbl">
+  <tr><th>{{ T("Модуль", "Module") }}</th><th>{{ T("Прохождений", "Passes") }}</th><th>{{ T("Оценки", "Ratings") }}</th><th>{{ T("Последнее", "Last") }}</th><th>{{ T("Время", "Time") }}</th><th></th></tr>
+  {% for m in mods %}
+  <tr>
+    <td><a href="/module/{{ m.id }}">{{ mtitle(m) }}</a></td>
+    <td>{{ m.state.finished }}</td>
+    <td>{% for a in m.state.attempts %}{% if a.rating %}<span class="chip rating-{{ a.rating }} small" title="{{ MODES[a.mode] }}">{{ loop.index }}</span>{% endif %}{% endfor %}</td>
+    <td class="small">{% if m.state.attempts %}{{ m.state.attempts[-1].finished_at|date }}{% endif %}</td>
+    <td class="small">{{ (m.secs/60)|round|int }} {{ T("мин", "min") }}</td>
+    <td>{% if m.state.needs_repeat %}<span class="chip warn small">{{ T("повторить", "review") }}: {{ m.state.repeat_reason }}</span>{% endif %}</td>
+  </tr>
+  {% endfor %}
+</table>
+
+<h2>{{ T("Разговорная практика", "Conversation practice") }}</h2>
+{% if convs %}
+<table class="tbl">
+  <tr><th>{{ T("Дата", "Date") }}</th><th>{{ T("Тема", "Topic") }}</th><th>{{ T("Мин", "Min") }}</th><th>{{ T("Повторить", "To practise") }}</th></tr>
+  {% for c in convs %}<tr><td>{{ c.completed_at|date }}</td><td>{{ c.topic }}</td><td>{{ c.minutes }}</td><td class="small">{{ c.review_items or '' }}</td></tr>{% endfor %}
+</table>
+{% else %}<p class="muted">{{ T("Пока не было сессий.", "No sessions yet.") }}</p>{% endif %}
+
+<h2>{{ T("Изучаемая лексика", "Vocabulary") }}</h2>
+<details class="card">
+  <summary>{{ T("Все выражения", "All expressions") }} ({{ exprs|length }})</summary>
+  <table class="tbl">
+    <tr><th>{{ T("Выражение", "Expression") }}</th><th>{{ T("Пиньинь", "Pinyin") }}</th><th>{{ T("Перевод", "Translation") }}</th><th>{{ T("Модуль", "Module") }}</th><th>{{ T("Статус", "Status") }}</th><th>Anki</th></tr>
+    {% for e in exprs %}
+    <tr><td class="hz-cell">{{ e.hanzi }}</td><td class="small">{{ e.pinyin }}</td><td class="small">{{ pick(e, "meaning") }}</td>
+      <td class="small">{{ T(e.mtitle or '', e.mtitle_en or e.mtitle or '') }}</td><td><span class="chip soft small st-{{ e.status }}">{{ STATUS[e.status] }}</span></td>
+      <td class="small muted">{% if e.anki_reps %}{{ e.anki_reps }} {{ T("повт.", "reps") }} · {{ e.anki_interval }} {{ T("дн.", "d") }}{% endif %}</td></tr>
+    {% endfor %}
+  </table>
+</details>
+{% endblock %}

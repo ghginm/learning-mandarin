@@ -1,0 +1,11 @@
+{% extends "base.html" %}
+{% block content %}
+<h1>{{ T("Задача", "Job") }}: {{ j.kind }}</h1>
+<p class="muted">{{ T("Запущена", "Started") }} {{ j.started_at }} · {{ T("статус", "status") }}: <b class="job-{{ j.status }}">{{ j.status }}</b>
+{% if j.status == 'running' %} · {{ T("страница обновляется автоматически", "the page refreshes automatically") }}{% endif %}</p>
+<pre class="log" id="log">{{ log }}</pre>
+<p><a class="btn" href="/library">← {{ T("Библиотека", "Library") }}</a> <a class="btn" href="/">{{ T("На главную", "Home") }}</a></p>
+{% endblock %}
+{% block scripts %}
+{% if j.status == 'running' %}<script>setTimeout(() => location.reload(), 4000); const l = document.getElementById('log'); l.scrollTop = l.scrollHeight;</script>{% endif %}
+{% endblock %}

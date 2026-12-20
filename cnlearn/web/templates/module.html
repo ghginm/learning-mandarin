@@ -1,0 +1,214 @@
+{% extends "base.html" %}
+{% block title %}{{ mtitle(m) }} · 中文{% endblock %}
+{% block content %}
+{% set v0 = videos[0] if videos else None %}
+<section class="mod-head">
+  <p class="eyebrow">{{ v0.author if v0 and v0.author }}{% if v0 and v0.episode %} · Level {{ v0.level }} · EP{{ '%02d'|format(v0.episode|int) }}{% endif %}{% if m.topic %} · {{ m.topic }}{% endif %}</p>
+  <h1>{{ mtitle(m) }} {% if m.title_zh %}<span class="zh">{{ m.title_zh }}</span>{% endif %}</h1>
+  {% set summary = pick(m.d, "summary") %}
+  {% if summary %}<p class="muted">{{ summary }}</p>{% endif %}
+  <div class="chips">
+    <span class="chip soft">{{ T("Сложность", "Difficulty") }} {{ m.level or '—' }}/5</span>
+    <span class="chip soft">{{ T("Прохождений", "Passes") }}: {{ m.state.finished }}</span>
+    {% if m.state.last_rating %}<span class="chip rating-{{ m.state.last_rating }}">{{ m.state.last_rating_label }}</span>{% endif %}
+    <span class="chip soft">{{ T("Выражений", "Expressions") }}: {{ items|length }}</span>
+    <span class="chip soft">Anki: {% if cards.synced == 0 %}{{ T("не добавлены", "not added") }}{% elif cards.waiting %}{{ cards.synced }} {{ T("добавлено", "added") }}, {{ cards.waiting }} {{ T("ждут активации", "waiting for activation") }}{% else %}{{ cards.synced }} {{ T("активны", "active") }}{% endif %}</span>
+    {% if m.status == 'draft' %}<span class="chip warn">{{ T("требует проверки агентом", "needs agent review") }}</span>{% endif %}
+  </div>
+</section>
+
+{% if att %}
+<section class="attempt" data-attempt="{{ att.id }}">
+  <div class="attempt-bar">
+    <div><b>{{ MODES[att.mode] }}</b> <span class="muted">· {{ MODE_HINT[att.mode] }}</span></div>
+    <form method="post" action="/attempt/{{ att.id }}/abandon" onsubmit="return confirm('{{ T('Прервать это прохождение? История шагов сохранится.', 'Abandon this pass? The step history will be kept.') }}')">
+      <button class="link muted small">{{ T("прервать", "abandon") }}</button>
+    </form>
+  </div>
+
+  {% for s in steps %}
+  <details class="step {{ 'done' if s.done }}" data-step="{{ s.key }}" {{ 'open' if s.open }}>
+    <summary>
+      <span class="dot">{% if s.done %}✓{% else %}{{ loop.index }}{% endif %}</span>
+      <span class="step-name">{{ s.name }}</span>
+      <span class="muted small">≈ {{ s.minutes }} {{ T("мин", "min") }}{% if s.optional %} · {{ T("по желанию", "optional") }}{% endif %}</span>
+    </summary>
+    <div class="step-body">
+      <p class="instr">{{ s.instruction }}</p>
+
+      {% if s.key == 'watch' %}
+        {% for v in videos %}
+          {% if v.yt %}
+          <div class="video"><iframe src="https://www.youtube-nocookie.com/embed/{{ v.yt }}?rel=0&cc_load_policy=0&iv_load_policy=3" allow="autoplay; encrypted-media; picture-in-picture; fullscreen" allowfullscreen></iframe></div>
+          <p class="small"><a href="{{ v.url }}" target="_blank" rel="noopener">{{ T("Открыть на YouTube ↗", "Open on YouTube ↗") }}</a> · {{ v.title }}</p>
+          {% else %}
+          <div class="video"><video controls preload="metadata" src="/video/{{ v.id }}"></video></div>
+          {% endif %}
+        {% endfor %}
+
+      {% elif s.key == 'listen' %}
+        {% set check_mode = att.mode in ('third', 'review') %}
+        <div class="clips {{ 'check-mode' if check_mode }}">
+        {% for it in items %}
+          {% set note = pick(it, "note") %}
+          <div class="clip" data-audio="{{ it.audio_url }}" data-expr="{{ it.expression_id }}">
+            {% if it.frame_url %}<img class="frame" src="{{ it.frame_url }}" alt="" loading="lazy">{% else %}<div class="frame none"></div>{% endif %}
+            <div class="clip-body">
+              <div class="controls">
+                <button class="btn play" data-rate="1">▶ {{ T("Слушать", "Listen") }}</button>
+                <button class="btn ghost play" data-rate="0.75">0.75×</button>
+                <span class="plays muted small"></span>
+                {% if not it.is_new %}<span class="chip soft small">{{ T("уже встречалось", "seen before") }}</span>{% endif %}
+              </div>
+              <div class="reveal-row {{ 'locked' if check_mode and it.expression_id not in checks }}">
+                <button class="reveal" data-target="hz">汉字</button>
+                <button class="reveal" data-target="py">pīnyīn</button>
+                <button class="reveal" data-target="tr">{{ T("перевод", "translation") }}</button>
+                <button class="reveal all" data-target="all">{{ T("всё", "all") }}</button>
+              </div>
+              <div class="hz hidden">{{ it.hanzi }}</div>
+              <div class="py hidden">{{ it.pinyin }}</div>
+              <div class="tr hidden">{% if lang() == 'en' %}{{ it.meaning_en or it.meaning_ru or '' }}{% if it.meaning_en and it.meaning_ru %} <span class="muted">· {{ it.meaning_ru }}</span>{% endif %}{% else %}{{ it.meaning_ru or '' }}{% if it.meaning_en %} <span class="muted">· {{ it.meaning_en }}</span>{% endif %}{% endif %}{% if note %}<div class="note">{{ note }}</div>{% endif %}</div>
+              <div class="check">
+                <span class="muted small">{{ T("На слух:", "By ear:") }}</span>
+                <button class="tick {{ 'on' if checks.get(it.expression_id) == 1 }}" data-u="1">{{ T("понял", "got it") }}</button>
+                <button class="tick no {{ 'on' if checks.get(it.expression_id) == 0 }}" data-u="0">{{ T("не понял", "didn't get it") }}</button>
+              </div>
+            </div>
+          </div>
+        {% endfor %}
+        </div>
+
+      {% elif s.key == 'shadow' %}
+        {% set activation = att.mode in ('third', 'review') %}
+        <div class="shadows">
+        {% for it in items if it.shadow %}
+          <div class="shadow-item" data-audio="{{ it.audio_url }}">
+            {% if activation %}
+              <div class="tr big">{{ pick(it, "meaning") }}</div>
+              <div class="hz hidden">{{ it.hanzi }}</div><div class="py hidden">{{ it.pinyin }}</div>
+              <button class="reveal small" data-target="all">{{ T("показать китайский", "show Chinese") }}</button>
+            {% else %}
+              <div class="hz">{{ it.hanzi }}</div><div class="py">{{ it.pinyin }}</div>
+              <div class="tr muted small">{{ pick(it, "meaning") }}</div>
+            {% endif %}
+            <div class="controls">
+              <button class="btn play" data-rate="1">▶</button>
+              <button class="btn ghost play" data-rate="0.75">0.75×</button>
+              <button class="btn loop" data-reps="5">⟳ {{ T("Повтор с паузой ×5", "Repeat with pauses ×5") }}</button>
+              <button class="btn ghost rec">● {{ T("Записать себя", "Record myself") }}</button>
+              <button class="btn ghost myrec" disabled>▶ {{ T("Моя запись", "My recording") }}</button>
+              <span class="loop-state muted small"></span>
+            </div>
+          </div>
+        {% endfor %}
+        </div>
+
+      {% elif s.key == 'anki' %}
+        <div class="anki-box">
+          <p>{{ T("Карточек модуля в Anki:", "Module cards in Anki:") }} <b>{{ cards.synced }}</b> {{ T("из", "of") }} {{ cards.total }}
+            {% if cards.waiting %} · {{ T("ждут активации", "waiting for activation") }}: {{ cards.waiting }}{% endif %}
+            {% if cards.active %} · {{ T("активны", "active") }}: {{ cards.active }}{% endif %}</p>
+          <div class="btn-row">
+            <form method="post" action="/anki/review"><input type="hidden" name="module_id" value="{{ m.id }}"><button class="btn primary">{{ T("Открыть повторение в Anki", "Open review in Anki") }}</button></form>
+            <form method="post" action="/anki/sync"><input type="hidden" name="module_id" value="{{ m.id }}"><button class="btn">{{ T("Добавить карточки", "Add cards") if cards.synced < cards.total else T("Обновить и синхронизировать", "Update and sync") }}</button></form>
+            <form method="post" action="/anki/browse"><input type="hidden" name="module_id" value="{{ m.id }}"><button class="btn ghost">{{ T("Показать карточки", "Show cards") }}</button></form>
+            <form method="post" action="/anki/launch"><button class="btn ghost">{{ T("Запустить Anki", "Start Anki") }}</button></form>
+          </div>
+          <p class="muted small">{{ T("Вне дома: повторяйте в AnkiDroid / AnkiMobile после синхронизации с AnkiWeb. Аудио работает офлайн.", "Away from home: review in AnkiDroid / AnkiMobile after syncing with AnkiWeb. Audio works offline.") }}</p>
+        </div>
+
+      {% elif s.key == 'speak' %}
+        {% if m.state.eligible_speak %}
+          <p>{{ T("Материал модуля закреплён — самое время поговорить.", "The module's material is consolidated — a good time to talk.") }}</p>
+        {% else %}
+          <p class="muted">{{ T("Рекомендуется после второго прохождения или когда материал «в основном понятен». Но можно и сейчас.", "Recommended after the second pass or once the material is \"mostly understood\". But you can do it now too.") }}</p>
+        {% endif %}
+        <a class="btn accent" href="/speak?modules={{ m.id }}&attempt={{ att.id }}">{{ T("Подготовить разговор по теме модуля", "Prepare a conversation on this module") }}</a>
+      {% endif %}
+
+      <div class="step-foot">
+        {% if s.done %}
+          <span class="ok">✓ {{ T("Выполнено", "Done") }}{% if s.seconds %} · {{ (s.seconds/60)|round|int }} {{ T("мин", "min") }}{% endif %}</span>
+          <button class="link muted small unstep">{{ T("снять отметку", "undo") }}</button>
+        {% else %}
+          <button class="btn primary complete">{{ T("Отметить выполненным", "Mark as done") }}</button>
+        {% endif %}
+      </div>
+    </div>
+  </details>
+  {% endfor %}
+
+  <div class="card finish" id="finish">
+    <h3>{{ T("Завершить прохождение", "Finish the pass") }}</h3>
+    <p class="muted small">{{ T("Можно завершить в любой момент, даже если не все шаги пройдены. Оценка помогает выбрать, что делать дальше.", "You can finish at any time, even if not all steps are done. Your rating helps choose what to do next.") }}</p>
+    <form method="post" action="/attempt/{{ att.id }}/finish">
+      <div class="ratings">
+        {% for k, label in RATINGS.items() %}
+        <label class="rating rating-{{ k }}"><input type="radio" name="rating" value="{{ k }}" required><span>{{ label }}</span></label>
+        {% endfor %}
+      </div>
+      <textarea name="notes" rows="2" placeholder="{{ T('Заметка (необязательно): что было трудно, что понравилось', 'Note (optional): what was hard, what you liked') }}"></textarea>
+      <button class="btn primary">{{ T("Завершить", "Finish") }}</button>
+    </form>
+  </div>
+</section>
+
+{% else %}
+  {% if rec_after %}
+  <div class="card done-banner">
+    <h3>{{ T("Прохождение сохранено ✓", "Pass saved ✓") }}</h3>
+    <p>{{ T("Рекомендация:", "Recommendation:") }} <a href="{{ rec_after.url }}"><b>{{ rec_after.title }}</b></a> <span class="muted">— {{ rec_after.subtitle }}</span></p>
+    <p class="muted small">{{ T("Это только совет — можно выбрать любое действие.", "It's only a suggestion — you can do anything you like.") }}</p>
+  </div>
+  {% endif %}
+  <section class="card">
+    <h3>{{ T("Начать модуль", "Start the module") if not m.state.finished else T("Пройти ещё раз", "Do it again") }}</h3>
+    {% if m.state.needs_repeat %}<p class="small">{{ T("Рекомендуется повторить:", "Review recommended:") }} {{ m.state.repeat_reason }}.</p>{% endif %}
+    <form method="post" action="/module/{{ m.id }}/start" class="modes">
+      {% for k, label in MODES.items() %}
+      <label class="mode {{ 'suggested' if k == m.state.suggested_mode }}">
+        <input type="radio" name="mode" value="{{ k }}" {{ 'checked' if k == m.state.suggested_mode }}>
+        <span><b>{{ label }}</b>{% if k == m.state.suggested_mode %} <span class="chip accent small">{{ T("рекомендуется", "recommended") }}</span>{% endif %}</span>
+        <span class="muted small">{{ MODE_HINT[k] }}</span>
+      </label>
+      {% endfor %}
+      <button class="btn primary big">{{ T("Начать", "Start") }}</button>
+    </form>
+  </section>
+{% endif %}
+
+{% if history %}
+<section>
+  <h2>{{ T("История прохождений", "Pass history") }}</h2>
+  <table class="tbl">
+    <tr><th>{{ T("Дата", "Date") }}</th><th>{{ T("Режим", "Mode") }}</th><th>{{ T("Шаги", "Steps") }}</th><th>{{ T("Понято на слух", "Understood by ear") }}</th><th>{{ T("Время", "Time") }}</th><th>{{ T("Оценка", "Rating") }}</th></tr>
+    {% for h in history %}
+    <tr>
+      <td>{{ h.started_at|date }}</td>
+      <td>{{ MODES[h.mode] }}</td>
+      <td class="small">{{ h.steps_list|join(', ') }}</td>
+      <td>{% if h.und %}{{ h.und.ok }}/{{ h.und.n }}{% else %}—{% endif %}</td>
+      <td>{{ (h.secs/60)|round|int }} {{ T("мин", "min") }}</td>
+      <td>{% if h.rating %}<span class="chip rating-{{ h.rating }}">{{ RATINGS[h.rating] }}</span>{% elif not h.finished_at %}<span class="muted">{{ T("в процессе", "in progress") }}</span>{% endif %}</td>
+    </tr>
+    {% endfor %}
+  </table>
+</section>
+{% endif %}
+
+<details class="card expr-preview">
+  <summary><b>{{ T("Выражения модуля", "Module expressions") }} ({{ items|length }})</b> <span class="muted small">— {{ T("открывайте после прослушивания", "open after listening") }}</span></summary>
+  <table class="tbl">
+    {% for it in items %}
+    <tr><td><button class="btn ghost play-one" data-audio="{{ it.audio_url }}">▶</button></td>
+      <td class="hz-cell">{{ it.hanzi }}</td><td class="small">{{ it.pinyin }}</td><td class="small">{{ pick(it, "meaning") }}</td>
+      <td><span class="chip soft small">{{ STATUS[it.status] }}</span></td></tr>
+    {% endfor %}
+  </table>
+  {% if m.d.patterns %}
+  <h4>{{ T("Конструкции", "Constructions") }}</h4>
+  <ul class="patterns">{% for p in m.d.patterns %}<li><b>{{ pick(p, "pattern") }}</b> — {{ pick(p, "meaning") }} <span class="muted">{{ p.example_zh }}</span></li>{% endfor %}</ul>
+  {% endif %}
+</details>
+{% endblock %}

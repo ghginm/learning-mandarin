@@ -1,0 +1,68 @@
+"""Paths and settings.
+
+Project data (DB, clips, transcripts) lives in the project folder (backed up by Google Drive).
+Heavy / regenerable things (venv, downloaded videos, Whisper models) live in %LOCALAPPDATA%/cnlearn.
+"""
+from __future__ import annotations
+
+import os
+import tomllib
+from functools import lru_cache
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parent.parent
+DATA = Path(os.environ["CNLEARN_DATA"]) if os.environ.get("CNLEARN_DATA") else ROOT / "data"  # override for tests
+MEDIA = DATA / "media"
+TRANSCRIPTS = DATA / "transcripts"
+PREPARED = DATA / "prepared"
+BACKUPS = DATA / "backups"
+DB_PATH = DATA / "learn.db"
+
+LOCAL = Path(os.environ.get("LOCALAPPDATA", Path.home() / "AppData" / "Local")) / "cnlearn"
+CACHE = LOCAL / "cache"
+DOWNLOADS = CACHE / "downloads"
+LOGS = LOCAL / "logs"
+HF_HOME = CACHE / "hf"
+
+for _p in (DATA, MEDIA, TRANSCRIPTS, PREPARED, BACKUPS, CACHE, DOWNLOADS, LOGS):
+    _p.mkdir(parents=True, exist_ok=True)
+
+DEFAULTS = {
+    "learner": {"level": "beginner", "weekly_minutes_target": 180, "conversations_per_week": 2,
+                "conversation_minutes": 10},
+    "content": {"expressions_per_video": 10, "shadowing_per_module": 5, "clip_min_sec": 1.5,
+                "clip_max_sec": 8.5, "translation_primary": "ru", "translation_secondary": "en"},
+    "asr": {"model": "large-v3", "compute_type": "float16"},
+    "llm": {"enabled": True, "command": "claude", "model": ""},
+    "anki": {"url": "http://127.0.0.1:8765", "deck": "Chinese CI",
+             "suspend_until_started": True, "exe": ""},
+    "youtube": {"cookies_file": "%LOCALAPPDATA%/cnlearn/youtube_cookies.txt"},
+    "server": {"port": 8770},
+}
+
+
+@lru_cache(maxsize=1)
+def settings() -> dict:
+    cfg = {k: dict(v) for k, v in DEFAULTS.items()}
+    path = ROOT / "config.toml"
+    if path.exists():
+        with open(path, "rb") as f:
+            user = tomllib.load(f)
+        for section, values in user.items():
+            cfg.setdefault(section, {}).update(values)
+    if os.environ.get("CNLEARN_ANKI_URL"):  # tests
+        cfg["anki"]["url"] = os.environ["CNLEARN_ANKI_URL"]
+    return cfg
+
+
+def get(section: str, key: str):
+    return settings()[section][key]
+
+
+def expand(p: str) -> Path:
+    return Path(os.path.expandvars(p)).expanduser()
+
+
+def rel_data(p: Path) -> str:
+    """Store media paths relative to DATA so the folder can move."""
+    return Path(p).resolve().relative_to(DATA.resolve()).as_posix()

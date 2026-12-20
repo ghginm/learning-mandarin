@@ -1,0 +1,422 @@
+"""Attempts, steps, self-assessment, recommendations and progress statistics."""
+from __future__ import annotations
+
+from datetime import datetime, timedelta
+
+from . import config, db
+from .i18n import LDict, tr
+
+MODES = LDict(ru={
+    "first": "Первое прохождение",
+    "second": "Второе прохождение",
+    "third": "Третье прохождение",
+    "review": "Дополнительное повторение",
+}, en={
+    "first": "First pass",
+    "second": "Second pass",
+    "third": "Third pass",
+    "review": "Extra review",
+})
+MODE_HINT = LDict(ru={
+    "first": "Знакомство с видео и первичное понимание.",
+    "second": "Повторное прослушивание с акцентом на ключевые выражения.",
+    "third": "Минимум подсказок: проверка понимания и активация лексики.",
+    "review": "Свободное повторение: всё, что считаете полезным.",
+}, en={
+    "first": "Getting to know the video and a first understanding.",
+    "second": "Listening again with a focus on the key expressions.",
+    "third": "Minimal hints: checking comprehension and activating vocabulary.",
+    "review": "Free review: whatever you find useful.",
+})
+RATINGS = LDict(ru={
+    "unclear": "Почти ничего не понятно",
+    "partial": "Понятно частично",
+    "mostly": "В основном понятно",
+    "comfortable": "Комфортно",
+}, en={
+    "unclear": "Mostly unclear",
+    "partial": "Partially understood",
+    "mostly": "Mostly understood",
+    "comfortable": "Comfortable",
+})
+STATUS = LDict(ru={"new": "не начато", "introduced": "знакомо", "learning": "учу", "familiar": "уверенно"},
+               en={"new": "not started", "introduced": "introduced", "learning": "learning", "familiar": "confident"})
+RATING_RANK = {"unclear": 0, "partial": 1, "mostly": 2, "comfortable": 3}
+
+STEP_NAMES = LDict(ru={
+    "watch": "Просмотр видео",
+    "listen": "Аудирование",
+    "shadow": "Shadowing",
+    "anki": "Повторение карточек",
+    "speak": "Разговорная практика",
+}, en={
+    "watch": "Watch the video",
+    "listen": "Focused listening",
+    "shadow": "Shadowing",
+    "anki": "Card review",
+    "speak": "Conversation practice",
+})
+STEP_ORDER = {
+    "first": ["watch", "listen", "shadow", "anki", "speak"],
+    "second": ["listen", "watch", "shadow", "anki", "speak"],
+    "third": ["watch", "listen", "shadow", "speak", "anki"],
+    "review": ["watch", "listen", "shadow", "speak", "anki"],
+}
+
+INSTRUCTIONS = {
+    ("watch", "first"): ("Посмотрите видео целиком, без пауз и без перевода. Не нужно понимать или запоминать каждое "
+                         "слово: следите за ситуацией, предметами и жестами. Субтитры лучше не читать.",
+                         "Watch the whole video without pausing or translating. You don't need to understand or "
+                         "remember every word: follow the situation, the objects and the gestures. Better not to read "
+                         "subtitles."),
+    ("watch", "second"): ("Пересмотрите видео. Вы уже знаете ключевые фразы: замечайте, когда они звучат, и "
+                          "обращайте внимание на то, что стало понятнее, чем в первый раз.",
+                          "Watch the video again. You already know the key phrases: notice when they come up and "
+                          "what has become clearer than the first time."),
+    ("watch", "third"): ("Смотрите без подсказок и пауз. Цель — проверить, насколько хорошо вы понимаете видео на слух.",
+                         "Watch without hints or pauses. The goal is to check how well you understand the video by "
+                         "ear."),
+    ("watch", "review"): ("Пересмотрите видео целиком или выборочно — как удобно.",
+                          "Rewatch the whole video or just parts of it — whatever suits you."),
+    ("listen", "first"): ("Слушайте каждый фрагмент 2–3 раза, прежде чем открыть текст. Сначала попробуйте понять "
+                          "смысл на слух, затем проверьте себя: иероглифы → пиньинь → перевод. Отметьте, поняли ли вы "
+                          "фрагмент на слух.",
+                          "Listen to each clip 2–3 times before opening the text. First try to get the meaning by "
+                          "ear, then check yourself: characters → pinyin → translation. Mark whether you understood "
+                          "the clip by ear."),
+    ("listen", "second"): ("Сначала прослушайте ключевые фрагменты: контекст вам уже знаком. Старайтесь понять смысл "
+                           "до того, как откроете текст. Отмечайте, что понятно на слух.",
+                           "Listen to the key clips first: you already know the context. Try to get the meaning "
+                           "before opening the text. Mark what you understand by ear."),
+    ("listen", "third"): ("Проверка понимания: прослушайте фрагмент (можно 2 раза), отметьте «понял / не понял», и "
+                          "только потом откройте текст для проверки.",
+                          "Comprehension check: listen to the clip (twice is fine), mark \"got it / didn't get "
+                          "it\", and only then open the text to check."),
+    ("listen", "review"): ("Прослушайте фрагменты, отметьте понятые на слух, откройте текст только при необходимости.",
+                           "Listen to the clips, mark the ones you understood by ear, open the text only if needed."),
+    ("shadow", "first"): ("Для каждой фразы: прослушайте 2 раза, затем включите «Повтор с паузой» и повторяйте за "
+                          "диктором в паузах. Копируйте тоны, ритм и интонацию, а не отдельные слова. Можно "
+                          "записать себя и сравнить с оригиналом.",
+                          "For each phrase: listen twice, then turn on \"Repeat with pauses\" and repeat after the "
+                          "speaker in the pauses. Copy the tones, rhythm and intonation, not individual words. You "
+                          "can record yourself and compare with the original."),
+    ("shadow", "second"): ("Повторяйте одновременно с диктором (настоящий shadowing): сначала на замедленной "
+                           "скорости, затем на обычной. По желанию запишите себя и сравните.",
+                           "Speak along with the speaker (real shadowing): first at reduced speed, then at normal "
+                           "speed. Optionally record yourself and compare."),
+    ("shadow", "third"): ("Активация: посмотрите на перевод и попробуйте сказать фразу сами, затем прослушайте "
+                          "оригинал и повторите за диктором.",
+                          "Activation: look at the translation and try to say the phrase yourself, then listen to "
+                          "the original and repeat after the speaker."),
+    ("shadow", "review"): ("Повторяйте фразы за диктором или проговаривайте их по переводу — как полезнее.",
+                           "Repeat the phrases after the speaker or say them from the translation — whichever "
+                           "helps more."),
+    ("anki", None): ("Карточки модуля находятся в колоде «{deck}». Пройдите сегодняшнее повторение в Anki на ПК или "
+                     "на телефоне: сначала услышьте фразу, скажите вслух, что поняли, затем откройте ответ. "
+                     "Не нужно выучивать всё сразу: Anki сам распределит повторения.",
+                     "The module's cards are in the \"{deck}\" deck. Do today's review in Anki on your PC or "
+                     "phone: first hear the phrase, say out loud what you understood, then reveal the answer. "
+                     "No need to learn everything at once: Anki spaces the reviews for you."),
+    ("speak", None): ("10 минут разговора с ChatGPT Voice на тему модуля. Скопируйте готовый контекст, вставьте его "
+                      "в ChatGPT и включите голосовой режим.",
+                      "A 10-minute conversation with ChatGPT Voice on the module's topic. Copy the prepared context, "
+                      "paste it into ChatGPT and switch on voice mode."),
+}
+
+
+def title(m: dict) -> str:
+    """Module title in the current UI language."""
+    return tr(m["title"], (m.get("d") or db.module_data(m)).get("title_en") or m["title"])
+
+
+def instruction(step: str, mode: str) -> str:
+    t = INSTRUCTIONS.get((step, mode)) or INSTRUCTIONS.get((step, None))
+    return tr(*t).format(deck=config.get("anki", "deck")) if t else ""
+
+
+def step_minutes(step: str, mode: str, video_minutes: float, n_items: int, n_shadow: int) -> int:
+    if step == "watch":
+        return max(3, round(video_minutes + 2))
+    if step == "listen":
+        return max(5, round(n_items * (0.6 if mode in ("third", "review") else 1.0)))
+    if step == "shadow":
+        return max(5, round(n_shadow * 1.6))
+    if step == "anki":
+        return 10
+    return config.get("learner", "conversation_minutes")
+
+
+# ------------------------------------------------------------- dates ---
+
+def _dt(s: str | None) -> datetime | None:
+    return datetime.fromisoformat(s) if s else None
+
+
+def week_start(now: datetime | None = None) -> datetime:
+    now = now or datetime.now().astimezone()
+    d = now - timedelta(days=now.weekday())
+    return d.replace(hour=0, minute=0, second=0, microsecond=0)
+
+
+def days_ago(s: str | None) -> float | None:
+    d = _dt(s)
+    return None if d is None else (datetime.now().astimezone() - d).total_seconds() / 86400
+
+
+# ---------------------------------------------------------- attempts ---
+
+def active_attempt(con, module_id: int | None = None) -> dict | None:
+    q = "SELECT * FROM attempts WHERE finished_at IS NULL AND abandoned=0"
+    p: tuple = ()
+    if module_id:
+        q += " AND module_id=?"
+        p = (module_id,)
+    return db.row(con, q + " ORDER BY started_at DESC LIMIT 1", p)
+
+
+def finished_attempts(con, module_id: int) -> list[dict]:
+    return db.rows(con, "SELECT * FROM attempts WHERE module_id=? AND finished_at IS NOT NULL ORDER BY finished_at",
+                   (module_id,))
+
+
+def suggested_mode(n_finished: int) -> str:
+    return ["first", "second", "third"][n_finished] if n_finished < 3 else "review"
+
+
+def start_attempt(con, module_id: int, mode: str | None = None) -> int:
+    act = active_attempt(con, module_id)
+    if act:
+        return act["id"]
+    mode = mode or suggested_mode(len(finished_attempts(con, module_id)))
+    cur = con.execute("INSERT INTO attempts(module_id,mode,started_at) VALUES(?,?,?)", (module_id, mode, db.now()))
+    con.execute("UPDATE expressions SET first_seen_at=? WHERE first_seen_at IS NULL AND id IN "
+                "(SELECT expression_id FROM module_items WHERE module_id=?)", (db.now(), module_id))
+    con.execute("UPDATE words SET first_seen_at=? WHERE first_seen_at IS NULL AND id IN (SELECT ew.word_id FROM "
+                "expression_words ew JOIN module_items mi ON mi.expression_id=ew.expression_id WHERE mi.module_id=?)",
+                (db.now(), module_id))
+    con.commit()
+    from . import anki
+    anki.update_statuses(con)
+    try:
+        if anki.available():
+            anki.activate_module(con, module_id)
+    except Exception as e:  # never block studying because of Anki
+        print(f"[anki] activation skipped: {e}")
+    return cur.lastrowid
+
+
+def steps_done(con, attempt_id: int) -> dict[str, dict]:
+    return {r["step"]: r for r in db.rows(con, "SELECT * FROM attempt_steps WHERE attempt_id=?", (attempt_id,))}
+
+
+def complete_step(con, attempt_id: int, step: str, seconds: int = 0) -> None:
+    con.execute("INSERT INTO attempt_steps(attempt_id,step,completed_at,seconds) VALUES(?,?,?,?) "
+                "ON CONFLICT(attempt_id,step) DO UPDATE SET seconds=attempt_steps.seconds+excluded.seconds",
+                (attempt_id, step, db.now(), max(0, int(seconds))))
+    con.commit()
+
+
+def uncomplete_step(con, attempt_id: int, step: str) -> None:
+    con.execute("DELETE FROM attempt_steps WHERE attempt_id=? AND step=?", (attempt_id, step))
+    con.commit()
+
+
+def finish_attempt(con, attempt_id: int, rating: str, notes: str = "") -> None:
+    con.execute("UPDATE attempts SET finished_at=?, rating=?, notes=? WHERE id=?",
+                (db.now(), rating if rating in RATINGS else None, notes or None, attempt_id))
+    con.commit()
+
+
+def abandon_attempt(con, attempt_id: int) -> None:
+    con.execute("UPDATE attempts SET abandoned=1 WHERE id=?", (attempt_id,))
+    con.commit()
+
+
+def clip_check(con, attempt_id: int, expression_id: int, understood: bool) -> None:
+    con.execute("INSERT INTO clip_checks(attempt_id,expression_id,understood,checked_at) VALUES(?,?,?,?) "
+                "ON CONFLICT(attempt_id,expression_id) DO UPDATE SET understood=excluded.understood, "
+                "checked_at=excluded.checked_at", (attempt_id, expression_id, int(understood), db.now()))
+    con.commit()
+
+
+# ------------------------------------------------------ module state ---
+
+def module_state(con, mod: dict) -> dict:
+    fin = finished_attempts(con, mod["id"])
+    act = active_attempt(con, mod["id"])
+    last = fin[-1] if fin else None
+    rating = last["rating"] if last else None
+    rank = RATING_RANK.get(rating, -1)
+    since = days_ago(last["finished_at"]) if last else None
+    n = len(fin)
+    if not fin:
+        need, why = False, ""
+    elif rank <= 0:
+        need, why = True, tr("материал пока почти непонятен", "the material is still mostly unclear")
+    elif rank == 1:
+        need, why = True, tr("понятно частично", "partially understood")
+    elif rank == 2 and n < 3 and (since or 0) >= 4:
+        need, why = True, tr("закрепить третьим прохождением", "consolidate with a third pass")
+    elif rank == 3 and (since or 0) >= 30:
+        need, why = True, tr("давно не повторяли", "not reviewed for a long time")
+    else:
+        need, why = False, ""
+    eligible_speak = (n >= 2 and rank >= 1) or (n >= 1 and rank >= 2)
+    return {"finished": n, "attempts": fin, "active": act, "last_rating": rating,
+            "last_rating_label": RATINGS.get(rating, ""), "days_since": since, "needs_repeat": need,
+            "repeat_reason": why, "eligible_speak": eligible_speak, "suggested_mode": suggested_mode(n),
+            "started": bool(fin or act)}
+
+
+def modules_with_state(con, include_archived=False) -> list[dict]:
+    q = "SELECT * FROM modules" + ("" if include_archived else " WHERE status != 'archived'") + " ORDER BY seq, id"
+    out = []
+    for m in db.rows(con, q):
+        m["state"] = module_state(con, m)
+        m["d"] = db.module_data(m)
+        out.append(m)
+    return out
+
+
+def next_step(con, attempt: dict, eligible_speak: bool = True) -> str | None:
+    done = steps_done(con, attempt["id"])
+    for s in STEP_ORDER[attempt["mode"]]:
+        if s == "speak" and not eligible_speak and attempt["mode"] == "first":
+            continue
+        if s not in done:
+            return s
+    return None
+
+
+# ------------------------------------------------------ conversation ---
+
+def conversations_this_week(con) -> list[dict]:
+    return db.rows(con, "SELECT * FROM conversations WHERE completed_at >= ? ORDER BY completed_at",
+                   (week_start().isoformat(),))
+
+
+def conversation_due(con, mods: list[dict]) -> bool:
+    if not any(m["state"]["eligible_speak"] for m in mods):
+        return False
+    done = conversations_this_week(con)
+    target = config.get("learner", "conversations_per_week")
+    if len(done) >= target:
+        return False
+    last = db.row(con, "SELECT completed_at FROM conversations WHERE completed_at IS NOT NULL "
+                       "ORDER BY completed_at DESC LIMIT 1")
+    gap = days_ago(last["completed_at"]) if last else None
+    days_left = 7 - datetime.now().weekday()
+    return gap is None or gap >= 2 or (target - len(done)) >= days_left
+
+
+def speak_modules(con, mods: list[dict] | None = None, limit: int = 2) -> list[dict]:
+    """Modules to base a conversation on: eligible ones, most recently studied first."""
+    mods = mods if mods is not None else modules_with_state(con)
+    el = [m for m in mods if m["state"]["eligible_speak"]]
+    el.sort(key=lambda m: m["state"]["attempts"][-1]["finished_at"] if m["state"]["attempts"] else "", reverse=True)
+    if not el:  # fall back to whatever was studied most recently
+        el = [m for m in mods if m["state"]["finished"]]
+        el.sort(key=lambda m: m["state"]["attempts"][-1]["finished_at"], reverse=True)
+    return el[:limit]
+
+
+# ---------------------------------------------------- recommendation ---
+
+def recommend(con) -> dict:
+    """The single answer to «Что мне делать сегодня?» (What should I do today?) plus alternatives (never a hard restriction)."""
+    mods = modules_with_state(con)
+    by_id = {m["id"]: m for m in mods}
+    alts: list[dict] = []
+
+    act = active_attempt(con)
+    if act and act["module_id"] in by_id:
+        m = by_id[act["module_id"]]
+        nxt = next_step(con, act, m["state"]["eligible_speak"])
+        return {"kind": "continue", "module": m, "attempt": act, "step": nxt,
+                "title": tr("Продолжить: ", "Continue: ") + title(m),
+                "subtitle": f"{MODES[act['mode']]} · " + (tr("следующий шаг — ", "next step — ") + STEP_NAMES[nxt] if nxt
+                                                          else tr("все шаги пройдены, оцените понимание",
+                                                                  "all steps done, rate your understanding")),
+                "url": f"/module/{m['id']}" + (f"?step={nxt}" if nxt else "#finish"), "alts": alts}
+
+    finished = [m for m in mods if m["state"]["finished"]]
+    finished.sort(key=lambda m: m["state"]["attempts"][-1]["finished_at"], reverse=True)
+    new_mods = [m for m in mods if not m["state"]["started"]]
+    repeat = [m for m in finished if m["state"]["needs_repeat"]]
+
+    def rep(m):
+        return {"kind": "repeat", "module": m, "title": tr("Повторить: ", "Review: ") + title(m),
+                "subtitle": f"{MODES[m['state']['suggested_mode']]} · {m['state']['repeat_reason']}",
+                "url": f"/module/{m['id']}"}
+
+    def new(m):
+        return {"kind": "new", "module": m, "title": tr("Новый модуль: ", "New module: ") + title(m),
+                "subtitle": f"{MODES['first']} · {m.get('topic') or ''}".strip(" ·"), "url": f"/module/{m['id']}"}
+
+    speak = {"kind": "speak", "title": tr("Разговорная практика с ChatGPT", "Conversation practice with ChatGPT"),
+             "subtitle": f"{config.get('learner', 'conversation_minutes')} "
+                         + tr("минут · контекст уже подготовлен", "minutes · the context is ready"),
+             "url": "/speak"}
+
+    order: list[dict] = []
+    if finished and finished[0]["state"]["last_rating"] == "unclear":
+        order.append(rep(finished[0]))
+    if conversation_due(con, mods):
+        order.append(speak)
+    order += [rep(m) for m in repeat if m["state"]["last_rating"] in ("unclear", "partial")]
+    order += [new(m) for m in new_mods[:2]]
+    order += [rep(m) for m in repeat if m["state"]["last_rating"] not in ("unclear", "partial")]
+    seen, uniq = set(), []
+    for o in order:
+        k = (o["kind"], o.get("module", {}).get("id"))
+        if k not in seen:
+            seen.add(k)
+            uniq.append(o)
+    if not uniq:
+        return {"kind": "prepare", "title": tr("Подготовить новый материал", "Prepare new material"),
+                "subtitle": tr("Все готовые модули пройдены — запустите подготовку следующих видео.",
+                               "All prepared modules are done — start preparing the next videos."),
+                "url": "/library", "alts": []}
+    first = uniq[0]
+    first["alts"] = uniq[1:4]
+    return first
+
+
+# ---------------------------------------------------------- progress ---
+
+def week_minutes(con, start: datetime, end: datetime) -> float:
+    s = con.execute("SELECT COALESCE(SUM(seconds),0) FROM attempt_steps WHERE completed_at >= ? AND completed_at < ?",
+                    (start.isoformat(), end.isoformat())).fetchone()[0]
+    c = con.execute("SELECT COALESCE(SUM(minutes),0) FROM conversations WHERE completed_at >= ? AND completed_at < ?",
+                    (start.isoformat(), end.isoformat())).fetchone()[0]
+    return s / 60 + c
+
+
+def week_summary(con) -> dict:
+    ws = week_start()
+    we = ws + timedelta(days=7)
+    steps = con.execute("SELECT COUNT(*) FROM attempt_steps WHERE completed_at >= ?", (ws.isoformat(),)).fetchone()[0]
+    fin = con.execute("SELECT COUNT(*) FROM attempts WHERE finished_at >= ?", (ws.isoformat(),)).fetchone()[0]
+    convs = len(conversations_this_week(con))
+    minutes = week_minutes(con, ws, we)
+    target = config.get("learner", "weekly_minutes_target")
+    return {"minutes": round(minutes), "target": target, "pct": min(100, round(100 * minutes / target)) if target else 0,
+            "steps": steps, "attempts_finished": fin, "conversations": convs,
+            "conversations_target": config.get("learner", "conversations_per_week")}
+
+
+def weekly_history(con, weeks: int = 8) -> list[dict]:
+    ws = week_start()
+    out = []
+    for i in range(weeks - 1, -1, -1):
+        s = ws - timedelta(days=7 * i)
+        out.append({"label": s.strftime("%d.%m"), "minutes": round(week_minutes(con, s, s + timedelta(days=7)))})
+    return out
+
+
+def vocab_counts(con) -> dict:
+    out = {r["status"]: r["n"] for r in db.rows(con, "SELECT status, COUNT(*) n FROM expressions GROUP BY status")}
+    out["words_known_from_notes"] = con.execute("SELECT COUNT(*) FROM words WHERE source='notes'").fetchone()[0]
+    out["words_with_meaning"] = con.execute(
+        "SELECT COUNT(*) FROM words WHERE meaning_ru IS NOT NULL OR meaning_en IS NOT NULL").fetchone()[0]
+    return out

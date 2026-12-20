@@ -1,0 +1,25 @@
+{% extends "base.html" %}
+{% block content %}
+<h1>{{ T("Модули", "Modules") }}</h1>
+<p class="muted">{{ T("Каждый модуль можно проходить сколько угодно раз. Рекомендация — только подсказка.", "You can do each module as many times as you like. Recommendations are only hints.") }}</p>
+<div class="list">
+  {% for m in mods %}
+  <a class="row mod-row" href="/module/{{ m.id }}">
+    <span class="mod-title">
+      <b>{{ mtitle(m) }}</b>{% if m.title_zh %} <span class="zh muted">{{ m.title_zh }}</span>{% endif %}
+      <span class="muted small">· {{ m.topic or '' }} · {{ m.n_items }} {{ T("выражений", "expressions") }}</span>
+    </span>
+    <span class="chips">
+      {% if m.state.active %}<span class="chip accent">{{ T("в процессе", "in progress") }}</span>{% endif %}
+      {% if m.state.finished %}<span class="chip soft">×{{ m.state.finished }}</span>{% endif %}
+      {% if m.state.last_rating %}<span class="chip rating-{{ m.state.last_rating }}">{{ m.state.last_rating_label }}</span>
+      {% elif not m.state.started %}<span class="chip soft">{{ T("новый", "new") }}</span>{% endif %}
+      {% if m.state.needs_repeat %}<span class="chip warn">{{ T("повторить", "review") }}</span>{% endif %}
+      {% if m.status == 'draft' %}<span class="chip warn">{{ T("черновик", "draft") }}</span>{% endif %}
+    </span>
+  </a>
+  {% else %}
+  <p>{{ T("Пока нет готовых модулей.", "No modules ready yet.") }} <a href="/library">{{ T("Подготовьте первый в библиотеке →", "Prepare the first one in the library →") }}</a></p>
+  {% endfor %}
+</div>
+{% endblock %}

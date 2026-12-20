@@ -1,0 +1,18 @@
+# --- personal data: never commit ---
+# learning progress DB, clips/frames cut from videos, transcripts, backups
+data/
+# personal notes (vocabulary import source)
+*.docx
+# generated snapshot with personal study stats
+STATUS.md
+# browser session cookies (normally kept in %LOCALAPPDATA%\cnlearn, outside the repo)
+*cookies*.txt
+# local overrides / tool state
+config.local.toml
+.claude/
+
+# --- Python ---
+__pycache__/
+*.pyc
+.venv/
+venv/

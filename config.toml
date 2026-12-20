@@ -1,0 +1,43 @@
+# Chinese Learning Workspace — settings. Safe to edit; restart the dashboard after changes.
+
+[learner]
+level = "beginner"
+weekly_minutes_target = 180       # ~3 hours a week
+conversations_per_week = 2        # ChatGPT Voice sessions
+conversation_minutes = 10
+
+[content]
+expressions_per_video = 10        # target 8–12 new expressions per video
+shadowing_per_module = 5          # phrases picked for shadowing
+clip_min_sec = 1.5
+clip_max_sec = 8.5
+translation_primary = "ru"        # shown first on cards and in the dashboard
+translation_secondary = "en"      # shown smaller ("" to hide)
+
+[asr]
+model = "large-v3"
+compute_type = "float16"
+
+[llm]
+# Expression selection, transcript correction, translations and conversation context
+# are produced by Claude Code in headless mode (`claude -p`). No API key needed.
+enabled = true
+command = "claude"
+model = ""                        # empty = Claude Code default model
+
+[anki]
+url = "http://127.0.0.1:8765"
+deck = "Chinese CI"                # one deck; each note has a Listening card and (for key phrases) a Situation card
+# New cards are added suspended and activated when you start the module,
+# so cards for modules prepared in advance don't show up before you watch the video.
+suspend_until_started = true
+exe = ""                          # path to Anki (auto-detected if empty)
+
+[youtube]
+# Netscape cookies.txt exported from a browser where you are signed in to YouTube.
+# Needed only if YouTube shows "Sign in to confirm you're not a bot".
+# Kept outside Google Drive on purpose: it contains your session.
+cookies_file = "%LOCALAPPDATA%/cnlearn/youtube_cookies.txt"
+
+[server]
+port = 8770

@@ -1,0 +1,298 @@
+"""Selection + enrichment of candidate expressions.
+
+Uses Claude Code headless (`claude -p`) with a JSON schema. Falls back to a heuristic selection with
+automatic pinyin (no translations) if the CLI is unavailable; the module is then marked as needing review.
+"""
+from __future__ import annotations
+
+import json
+import shutil
+import subprocess
+
+from . import config, db, textutil
+
+KW = {"type": "object", "properties": {
+    "hanzi": {"type": "string"}, "pinyin": {"type": "string"},
+    "meaning_ru": {"type": "string"}, "meaning_en": {"type": "string"}},
+    "required": ["hanzi", "pinyin", "meaning_ru", "meaning_en"]}
+
+SCHEMA = {
+    "type": "object",
+    "properties": {
+        "title_ru": {"type": "string"}, "title_en": {"type": "string"}, "title_zh": {"type": "string"},
+        "topic": {"type": "string"}, "level": {"type": "integer"}, "summary_ru": {"type": "string"},
+        "summary_en": {"type": "string"},
+        "expressions": {"type": "array", "items": {"type": "object", "properties": {
+            "candidate_id": {"type": "string"}, "trim_to": {"type": "string"},
+            "hanzi": {"type": "string"}, "pinyin": {"type": "string"},
+            "meaning_ru": {"type": "string"}, "meaning_en": {"type": "string"}, "note_ru": {"type": "string"},
+            "note_en": {"type": "string"}, "key_words": {"type": "array", "items": KW}, "shadow": {"type": "boolean"},
+            "situation_ru": {"type": "string"}, "situation_en": {"type": "string"}},
+            "required": ["candidate_id", "hanzi", "pinyin", "meaning_ru", "meaning_en", "key_words", "shadow",
+                         "situation_ru"]}},
+        "patterns": {"type": "array", "items": {"type": "object", "properties": {
+            "pattern": {"type": "string"}, "pattern_en": {"type": "string"}, "meaning_ru": {"type": "string"},
+            "meaning_en": {"type": "string"}, "example_zh": {"type": "string"}},
+            "required": ["pattern", "pattern_en", "meaning_ru", "meaning_en", "example_zh"]}},
+        "conversation": {"type": "object", "properties": {
+            "goal_ru": {"type": "string"}, "topic_ru": {"type": "string"},
+            "goal_en": {"type": "string"}, "topic_en": {"type": "string"},
+            "questions_zh": {"type": "array", "items": {"type": "string"}},
+            "vocabulary_zh": {"type": "array", "items": {"type": "string"}}},
+            "required": ["goal_ru", "topic_ru", "goal_en", "topic_en", "questions_zh", "vocabulary_zh"]},
+        "transcript_notes": {"type": "string"},
+    },
+    "required": ["title_ru", "title_en", "title_zh", "topic", "level", "summary_ru", "summary_en", "expressions",
+                 "patterns",
+                 "conversation"],
+}
+
+INSTRUCTIONS = """You are preparing a study module from a Mandarin comprehensible-input video for a learner of SPOKEN Mandarin.
+Learner: native Russian speaker, reads English; level: {level} (knows pinyin and tones, roughly HSK 1–2 basics: greetings, 我是/我想/我会/我在, numbers, dates, simple questions with 吗/呢/什么/哪儿).
+
+Video: "{title}" ({author}).
+
+You get (1) the full ASR transcript with timestamps; (2) candidate clips: each is an exact time span of the ORIGINAL audio and its ASR text. Cards will play exactly that audio, so text must match it.
+
+TASK: choose {n} candidates (allowed range {n_lo}–{n_hi}) most useful for this learner:
+- short, complete, natural sentences or reusable chunks; everyday high-frequency vocabulary;
+- constructions reusable in many situations; slightly above the learner's level (i+1);
+- not near-duplicates of each other; not already in the learner's known expressions (list below);
+- candidates repeated in the video (×N) are usually key phrases — prefer them;
+- avoid fragments, filler, names, and anything whose ASR text looks wrong or garbled.
+STRICT — never choose a candidate that:
+- trails off or ends with a dangling word after a comma ("我刚刚起床，我", "喝水，喝") or starts with the tail of the previous sentence ("手机，现在我…");
+- contains a stutter/self-repetition ("我，我正在…", "我用我用…");
+- is a subordinate clause that only makes sense with a continuation ("我起床的时候" alone);
+- is a bare noun / noun phrase / single word ("灰尘", "脏的衣服") — a card must be something one can SAY;
+- glues two unrelated sentences ("我来擦镜子这是窗户", "欢迎来到我的频道这是镜子") — unless you trim it (below);
+- is longer than ~20 characters or clearly above beginner level.
+Never add "……" or other marks of incompleteness: if a candidate needs them, it is a fragment — skip it. Prefer a shorter candidate that covers just the complete sentence (several overlapping variants are usually offered).
+
+TRIMMING: if a candidate contains one good complete sentence plus extra material (a second unrelated sentence, a leading word from the previous sentence like "右手，这是我的左手", a dangling tail), set trim_to to the exact contiguous part of the candidate's ASR text to keep (same characters as the ASR text); the audio will be re-cut to that part, and hanzi/pinyin/meanings must describe only that part. Otherwise trim_to = "".
+
+For each chosen candidate:
+- hanzi: the candidate text with ONLY obvious ASR errors fixed (wrong homophone characters), simplified, natural punctuation. Never paraphrase or add/remove words.
+- pinyin: tone marks, words separated by spaces, sentence capitalised, punctuation kept (e.g. "Wǒ xiǎng hē kāfēi."). Citation tones (no sandhi marks); get polyphones right (了 le/liǎo, 还 hái/huán, 得 de/děi…).
+- meaning_ru / meaning_en: natural translation of the whole phrase.
+- note_ru: optional, ≤ 90 characters: what is useful to notice (a construction, a measure word). "" if nothing.
+  note_en: the same note in English ("" if note_ru is "").
+- key_words: 1–4 important words with pinyin and short meanings.
+- shadow: true for about {s} phrases best for shadowing (clear speech, good rhythm, 2–6 s).
+- situation_ru: for the 3–5 MOST reusable expressions only, one Russian sentence describing a real-life situation that should make the learner say this expression (e.g. "Друг спрашивает, что ты будешь пить утром. Скажи, что хочешь кофе."). "" for the rest. situation_en: same in English.
+
+Also return:
+- title_ru, title_en, title_zh: short module title ("Утренняя рутина" / "Morning routine" / "早上的习惯").
+- topic: 1–3 English words. level: 1–5 difficulty for a beginner (1 easiest).
+- summary_ru: 1–2 sentences about what happens in the video; summary_en: the same in English.
+- patterns: 2–5 grammar constructions the video uses, each with meaning_ru and an example_zh from the video.
+  pattern is written with Russian placeholders ("把 + предмет + глагол"); pattern_en is the same with English
+  placeholders ("把 + object + verb"); meaning_en is meaning_ru in English.
+- conversation: goal_ru (what the learner should be able to do in a 10-minute talk on this topic), topic_ru,
+  goal_en / topic_en (the same in English),
+  questions_zh: 6–8 simple questions a partner could ask the learner about their OWN life on this topic, using the video's vocabulary (each ≤ 12 characters),
+  vocabulary_zh: 8–15 words from the video useful for that conversation.
+- transcript_notes: brief note on transcript quality issues you noticed ("" if none).
+
+Learner's known expressions (do not choose these again):
+{known_exprs}
+
+Learner's known words (from notes and earlier modules; new words outside this list are fine but keep 0–3 new words per phrase):
+{known_words}
+
+Reference subtitles from the uploader or user (may help to fix ASR errors; can be empty):
+{reference}
+
+FULL TRANSCRIPT:
+{transcript}
+
+CANDIDATES (id [clip length] ×times-in-video text | new words):
+{candidates}
+"""
+
+
+def _fmt_t(t: float) -> str:
+    return f"{int(t // 60):02d}:{int(t % 60):02d}"
+
+
+def build_prompt(video: dict, tr: dict, cands: list[dict], known_words: list[str], known_exprs: list[str],
+                 reference: str = "") -> str:
+    n = config.get("content", "expressions_per_video")
+    lines = [f"[{_fmt_t(s['start'])}] {s['text']}" for s in tr["segments"]]
+    cl = [f"{c['id']} [{c['clip_end'] - c['clip_start']:.1f}s] ×{c['count']} {c['text']}"
+          + (f" | new: {' '.join(c['new_words'])}" if c["new_words"] else "") for c in cands]
+    return INSTRUCTIONS.format(
+        level=config.get("learner", "level"), title=video.get("title") or "", author=video.get("author") or "",
+        n=n, n_lo=max(4, n - 2), n_hi=n + 2, s=config.get("content", "shadowing_per_module"),
+        known_exprs="、".join(known_exprs[-200:]) or "(none yet)",
+        known_words="、".join(known_words[:600]) or "(none)",
+        reference=(reference or "")[:6000], transcript="\n".join(lines)[:20000], candidates="\n".join(cl))
+
+
+def call_claude(prompt: str, schema: dict, timeout: int = 900) -> dict:
+    exe = shutil.which(config.get("llm", "command")) or config.get("llm", "command")
+    cmd = [exe, "-p", "--output-format", "json", "--tools", "", "--no-session-persistence",
+           "--json-schema", json.dumps(schema)]
+    if config.get("llm", "model"):
+        cmd += ["--model", config.get("llm", "model")]
+    p = subprocess.run(cmd, input=prompt, capture_output=True, text=True, encoding="utf-8", errors="replace",
+                       timeout=timeout, cwd=str(config.CACHE))
+    if p.returncode != 0:
+        raise RuntimeError(f"claude -p failed ({p.returncode}): {(p.stderr or p.stdout)[-600:]}")
+    out = json.loads(p.stdout)
+    if isinstance(out, dict) and out.get("is_error"):
+        raise RuntimeError(f"claude -p error: {str(out.get('result'))[:600]}")
+    for key in ("structured_output", "structuredOutput"):
+        if isinstance(out, dict) and isinstance(out.get(key), dict):
+            return out[key]
+    res = out.get("result") if isinstance(out, dict) else out
+    if isinstance(res, dict):
+        return res
+    text = str(res).strip()
+    if text.startswith("```"):
+        text = text.split("\n", 1)[1].rsplit("```", 1)[0]
+    start, end = text.find("{"), text.rfind("}")
+    return json.loads(text[start:end + 1])
+
+
+def known_lists(con, video_id: int | None = None) -> tuple[list[str], list[str]]:
+    """Known words / expressions, excluding what only this very video introduced (so re-selection is unbiased)."""
+    vid = video_id or -1
+    words = [r["hanzi"] for r in con.execute(
+        "SELECT hanzi FROM words w WHERE COALESCE(w.source,'') != 'module' OR w.first_seen_at IS NOT NULL "
+        "OR EXISTS (SELECT 1 FROM expression_words ew JOIN clips c ON c.expression_id=ew.expression_id "
+        "           WHERE ew.word_id=w.id AND c.video_id != ?) ORDER BY id", (vid,))]
+    exprs = [r["hanzi"] for r in con.execute(
+        "SELECT hanzi FROM expressions e WHERE NOT EXISTS "
+        "(SELECT 1 FROM clips c WHERE c.expression_id=e.id AND c.video_id=?) ORDER BY id", (vid,))]
+    return words, exprs
+
+
+def _items_from(result_exprs: list[dict], by_id: dict, tr: dict | None = None, log=print) -> list[dict]:
+    from . import candidates
+    items = []
+    seen = set()
+    for e in result_exprs:
+        c = by_id.get(e.get("candidate_id"))
+        if not c or c["id"] in seen:
+            continue
+        seen.add(c["id"])
+        hanzi = textutil.simplified(e.get("hanzi") or c["text"]).strip()
+        span = {k: c[k] for k in ("start", "end", "clip_start", "clip_end")}
+        text_asr = c["text"]
+        keep = (e.get("trim_to") or "").strip()
+        if keep and tr and textutil.norm(keep) != textutil.norm(c["text"]):
+            t = candidates.trim_span(tr, c["start"], c["end"], keep)
+            if t:
+                span, text_asr = t, keep
+                log(f"[select] trimmed {c['text']} -> {keep}")
+            else:
+                log(f"[select] can't trim {c['text']} -> {keep}; skipped")
+                continue
+        items.append({
+            "candidate_id": c["id"], **span, "text_asr": text_asr, "asr_conf": c["conf"],
+            "hanzi": hanzi, "pinyin": e.get("pinyin") or textutil.pinyin(hanzi),
+            "meaning_ru": e.get("meaning_ru", ""), "meaning_en": e.get("meaning_en", ""),
+            "note_ru": e.get("note_ru", ""), "note_en": e.get("note_en", ""), "key_words": e.get("key_words") or [],
+            "shadow": bool(e.get("shadow")), "situation_ru": e.get("situation_ru", ""),
+            "situation_en": e.get("situation_en", ""),
+        })
+    return items
+
+
+def select(con, video: dict, tr: dict, cands: list[dict], reference: str = "") -> dict:
+    n = config.get("content", "expressions_per_video")
+    by_id = {c["id"]: c for c in cands}
+    words, exprs = known_lists(con, video.get("id"))
+    sel = {"video_key": video["key"], "created_at": db.now(), "llm": False, "needs_review": True,
+           "module": {}, "items": []}
+    use_llm = config.get("llm", "enabled")
+    if use_llm:
+        pool = [c for c in cands if not c["known_expression"]][:45]
+        prompt = build_prompt(video, tr, pool, words, exprs, reference)
+        try:
+            print(f"[enrich] asking Claude to select from {len(pool)} candidates…", flush=True)
+            res = call_claude(prompt, SCHEMA)
+            sel["items"] = _items_from(res.get("expressions") or [], by_id, tr)
+            sel["module"] = {k: res.get(k) for k in ("title_ru", "title_en", "title_zh", "topic", "level",
+                                                     "summary_ru", "summary_en", "patterns", "conversation",
+                                                     "transcript_notes")}
+            sel["llm"] = True
+            sel["needs_review"] = len(sel["items"]) < max(4, n - 4)
+        except Exception as e:
+            print(f"[enrich] LLM step failed, using heuristic selection: {e}", flush=True)
+    if not sel["items"]:
+        top = [c for c in cands if not c["known_expression"]][:n]
+        sel["items"] = _items_from([{"candidate_id": c["id"], "shadow": i < config.get("content",
+                                                                                        "shadowing_per_module")}
+                                    for i, c in enumerate(top)], by_id)
+        sel["module"] = {"title_en": video.get("title"), "title_ru": video.get("title"), "title_zh": "",
+                         "topic": "", "level": video.get("level") or 1, "summary_ru": "", "patterns": [],
+                         "conversation": {}}
+    # make sure enough phrases are marked for shadowing
+    want = config.get("content", "shadowing_per_module")
+    marked = [i for i in sel["items"] if i["shadow"]]
+    for it in sorted((i for i in sel["items"] if not i["shadow"]),
+                     key=lambda i: abs((i["clip_end"] - i["clip_start"]) - 3.5)):
+        if len(marked) >= want:
+            break
+        it["shadow"] = True
+        marked.append(it)
+    return sel
+
+
+# ------------------------------------------------- English backfill ---
+
+TRANSLATE_SCHEMA = {
+    "type": "object",
+    "properties": {
+        "summary_en": {"type": "string"},
+        "notes": {"type": "array", "items": {"type": "object", "properties": {
+            "i": {"type": "integer"}, "note_en": {"type": "string"}}, "required": ["i", "note_en"]}},
+        "patterns": {"type": "array", "items": {"type": "object", "properties": {
+            "i": {"type": "integer"}, "pattern_en": {"type": "string"}, "meaning_en": {"type": "string"}},
+            "required": ["i", "pattern_en", "meaning_en"]}},
+        "goal_en": {"type": "string"}, "topic_en": {"type": "string"},
+    },
+    "required": ["summary_en", "notes", "patterns", "goal_en", "topic_en"],
+}
+
+TRANSLATE_INSTRUCTIONS = """Translate the Russian texts of a Mandarin study module into natural, concise English for the
+learner's dashboard. Keep all Chinese characters, pinyin and punctuation like 「」/«» content as is; translate only the
+Russian. In `pattern` strings, replace Russian placeholders with English ones ("把 + предмет + глагол" →
+"把 + object + verb"). Keep the same item index `i`.
+
+{data}
+"""
+
+
+def needs_english(sel: dict) -> bool:
+    m = sel.get("module") or {}
+    return bool(m.get("summary_ru")) and not m.get("summary_en")
+
+
+def translate_selection(sel: dict) -> None:
+    """Add English versions of summary, notes, patterns and conversation goal/topic (in place)."""
+    m = sel.setdefault("module", {})
+    conv = m.get("conversation") or {}
+    data = {
+        "summary_ru": m.get("summary_ru", ""),
+        "notes": [{"i": i, "note_ru": it["note_ru"]} for i, it in enumerate(sel["items"]) if it.get("note_ru")],
+        "patterns": [{"i": i, "pattern": p.get("pattern", ""), "meaning_ru": p.get("meaning_ru", "")}
+                     for i, p in enumerate(m.get("patterns") or [])],
+        "goal_ru": conv.get("goal_ru", ""), "topic_ru": conv.get("topic_ru", ""),
+    }
+    res = call_claude(TRANSLATE_INSTRUCTIONS.format(data=json.dumps(data, ensure_ascii=False, indent=1)),
+                      TRANSLATE_SCHEMA, timeout=300)
+    m["summary_en"] = res.get("summary_en", "")
+    for n in res.get("notes") or []:
+        if 0 <= n.get("i", -1) < len(sel["items"]):
+            sel["items"][n["i"]]["note_en"] = n.get("note_en", "")
+    pats = m.get("patterns") or []
+    for p in res.get("patterns") or []:
+        if 0 <= p.get("i", -1) < len(pats):
+            pats[p["i"]]["pattern_en"] = p.get("pattern_en", "")
+            pats[p["i"]]["meaning_en"] = p.get("meaning_en", "")
+    if conv:
+        conv["goal_en"] = res.get("goal_en", "")
+        conv["topic_en"] = res.get("topic_en", "")

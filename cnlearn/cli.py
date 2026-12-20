@@ -1,0 +1,302 @@
+"""Command line: `cn <command>` (see AGENTS.md for the workflow)."""
+from __future__ import annotations
+
+import argparse
+import json
+import sys
+from pathlib import Path
+
+from . import config, db
+
+ZHANGKAI = "https://www.youtube.com/@ZhangkaiChinese"
+ZHANGKAI_FILTER = r"Level 1|Beginner Chinese.*EP\d|EP\d+ PLUS"
+
+
+def _con():
+    return db.init()
+
+
+def cmd_init(a):
+    con = _con()
+    from . import pipeline, sources
+    notes = config.ROOT / "learning.docx"
+    if notes.exists() and not db.kv_get(con, "notes_imported"):
+        r = pipeline.import_notes(con, notes)
+        db.kv_set(con, "notes_imported", r)
+        print(f"notes imported: {r}")
+    sid = sources.add_channel(con, ZHANGKAI, ZHANGKAI_FILTER, "Zhangkai Chinese")
+    if not a.offline:
+        print(sources.refresh_channel(con, sid))
+    print("ok")
+
+
+def cmd_add_channel(a):
+    from . import sources
+    con = _con()
+    sid = sources.add_channel(con, a.url, a.filter)
+    print(sources.refresh_channel(con, sid))
+
+
+def cmd_refresh(a):
+    from . import sources
+    con = _con()
+    ids = [r["id"] for r in con.execute("SELECT id FROM sources WHERE kind='youtube_channel'")] \
+        if a.source == "all" else [int(a.source)]
+    for sid in ids:
+        print(sources.refresh_channel(con, sid))
+
+
+def cmd_add_video(a):
+    from . import sources
+    con = _con()
+    vid = sources.add_video_url(con, a.url, a.title, sort_key=a.order)
+    print(f"video id {vid} queued")
+
+
+def cmd_add_local(a):
+    from . import sources
+    con = _con()
+    vid = sources.add_local(con, a.path, a.title, a.author, a.level, a.order)
+    if a.transcript:
+        sources.attach_transcript(con, vid, a.transcript)
+    print(f"video id {vid} queued")
+
+
+def cmd_add_transcript(a):
+    from . import sources
+    con = _con()
+    sources.attach_transcript(con, int(a.video_id), a.path)
+    print("transcript attached; re-run: cn prepare --video", a.video_id, "--force-asr --reselect")
+
+
+def cmd_prepare(a):
+    from . import pipeline
+    con = _con()
+    db.backup("pre-prepare")
+    if a.video:
+        pipeline.prepare(con, int(a.video), force_asr=a.force_asr, reselect=a.reselect, sync_anki=not a.no_anki)
+    else:
+        done = pipeline.prepare_next(con, a.next)
+        print(f"prepared modules: {done}")
+        if not done:
+            sys.exit(1)
+
+
+def cmd_build(a):
+    from . import anki, build
+    con = _con()
+    mid = build.build(con, int(a.video_id))
+    print(f"module {mid} rebuilt")
+    if not a.no_anki and anki.available():
+        anki.sync_notes(con, mid)
+
+
+def cmd_verify(a):
+    from . import anki, asr, build, sources
+    con = _con()
+    v = db.row(con, "SELECT * FROM videos WHERE id=?", (int(a.video_id),))
+    path = build.selection_path(v["key"])
+    sel = json.loads(path.read_text(encoding="utf-8"))
+    asr.refine_items(sources.media_file(v), sel["items"])
+    path.write_text(json.dumps(sel, ensure_ascii=False, indent=1), encoding="utf-8")
+    mid = build.build(con, v["id"])
+    if anki.available():
+        anki.sync_notes(con, mid)
+
+
+def cmd_translate(a):
+    """Backfill English texts (summary, notes, patterns, conversation) for the dashboard's EN mode."""
+    from . import build, enrich
+    con = _con()
+    vids = db.rows(con, "SELECT * FROM videos WHERE status='built'" + (" AND id=?" if a.video_id else "")
+                   + " ORDER BY sort_key", (int(a.video_id),) if a.video_id else ())
+    for v in vids:
+        path = build.selection_path(v["key"])
+        if not path.exists():
+            continue
+        sel = json.loads(path.read_text(encoding="utf-8"))
+        if not a.force and not enrich.needs_english(sel):
+            continue
+        print(f"[translate] {v['title']}", flush=True)
+        enrich.translate_selection(sel)
+        path.write_text(json.dumps(sel, ensure_ascii=False, indent=1), encoding="utf-8")
+        build.build(con, v["id"])
+
+
+def cmd_anki(a):
+    from . import anki
+    con = _con()
+    if a.action == "sync":
+        anki.sync_notes(con, a.module)
+        anki.refresh_status(con)
+        if not a.no_web:
+            try:
+                anki.sync_ankiweb()
+                print("AnkiWeb sync done")
+            except anki.AnkiUnavailable:
+                print("AnkiWeb sync: Anki did not answer in time — probably a dialog is open in Anki "
+                      "(login or 'upload/download' choice on first sync). Answer it in Anki.")
+    elif a.action == "status":
+        print("available:", anki.available())
+        if anki.available():
+            print(anki.due_counts())
+            print("models:", [m for m in anki.invoke("modelNames") if m.startswith("CNL")])
+    elif a.action == "refresh":
+        print(f"updated {anki.refresh_status(con)} expressions")
+    elif a.action == "ankiweb":
+        anki.sync_ankiweb()
+    elif a.action == "activate":
+        print(anki.activate_module(con, a.module))
+
+
+def cmd_check(a):
+    from . import check
+    con = _con()
+    r = check.run(con, deep=a.deep)
+    for e in r["errors"]:
+        print("ERROR  ", e)
+    for w in r["warnings"]:
+        print("warn   ", w)
+    print(f"\n{r['expressions']} expressions, {r['clips']} clips; anki: {r['anki']}; "
+          f"{len(r['errors'])} errors, {len(r['warnings'])} warnings")
+    if r["errors"]:
+        sys.exit(1)
+
+
+def cmd_status(a):
+    from . import status
+    con = _con()
+    text = status.render(con)
+    if a.write:
+        (config.ROOT / "STATUS.md").write_text(text, encoding="utf-8")
+        print("STATUS.md written")
+    else:
+        print(text)
+
+
+def cmd_import_notes(a):
+    from . import pipeline
+    con = _con()
+    r = pipeline.import_notes(con, Path(a.path))
+    db.kv_set(con, "notes_imported", r)
+    print(r)
+
+
+def cmd_serve(a):
+    import uvicorn
+    uvicorn.run("cnlearn.web.app:app", host="127.0.0.1", port=a.port or config.get("server", "port"),
+                reload=a.reload, reload_dirs=[str(config.ROOT / "cnlearn")] if a.reload else None)
+
+
+def cmd_open(a):
+    from . import launch
+    launch.main()
+
+
+def cmd_backup(a):
+    print(db.backup(a.tag or "manual"))
+
+
+def cmd_prompt(a):
+    from . import prompts
+    con = _con()
+    p = prompts.build(con, [int(x) for x in a.modules.split(",")] if a.modules else None)
+    print(p["prompt"] or "(no studied modules yet)")
+
+
+def main(argv=None):
+    p = argparse.ArgumentParser(prog="cn", description="Chinese Learning Workspace")
+    p.add_argument("--job-log", action="store_true", help=argparse.SUPPRESS)
+    sub = p.add_subparsers(dest="cmd", required=True)
+
+    s = sub.add_parser("init", help="create DB, import learning.docx vocabulary, add Zhangkai channel")
+    s.add_argument("--offline", action="store_true")
+    s.set_defaults(f=cmd_init)
+
+    s = sub.add_parser("add-channel", help="add a YouTube channel; --filter = regex of titles to queue")
+    s.add_argument("url"); s.add_argument("--filter")
+    s.set_defaults(f=cmd_add_channel)
+
+    s = sub.add_parser("refresh", help="refresh video lists of channels")
+    s.add_argument("source", nargs="?", default="all")
+    s.set_defaults(f=cmd_refresh)
+
+    s = sub.add_parser("add-video", help="add a single YouTube video by URL")
+    s.add_argument("url"); s.add_argument("--title"); s.add_argument("--order", type=float)
+    s.set_defaults(f=cmd_add_video)
+
+    s = sub.add_parser("add-local", help="add a local video/audio file")
+    s.add_argument("path"); s.add_argument("--title"); s.add_argument("--author"); s.add_argument("--level", type=int)
+    s.add_argument("--order", type=float); s.add_argument("--transcript")
+    s.set_defaults(f=cmd_add_local)
+
+    s = sub.add_parser("add-transcript", help="attach an existing transcript (.srt/.vtt/.txt) to a video")
+    s.add_argument("video_id"); s.add_argument("path")
+    s.set_defaults(f=cmd_add_transcript)
+
+    s = sub.add_parser("prepare", help="prepare modules: --next N (queue order) or --video ID")
+    s.add_argument("--next", type=int, default=1); s.add_argument("--video")
+    s.add_argument("--reselect", action="store_true", help="redo expression selection (LLM)")
+    s.add_argument("--force-asr", action="store_true", help="re-run speech recognition")
+    s.add_argument("--no-anki", action="store_true")
+    s.set_defaults(f=cmd_prepare)
+
+    s = sub.add_parser("build", help="rebuild a module from its (edited) selection.json")
+    s.add_argument("video_id"); s.add_argument("--no-anki", action="store_true")
+    s.set_defaults(f=cmd_build)
+
+    s = sub.add_parser("verify", help="re-check clip boundaries of a module (re-recognition) and rebuild")
+    s.add_argument("video_id")
+    s.set_defaults(f=cmd_verify)
+
+    s = sub.add_parser("translate", help="add English texts to built modules (dashboard EN mode)")
+    s.add_argument("video_id", nargs="?"); s.add_argument("--force", action="store_true")
+    s.set_defaults(f=cmd_translate)
+
+    s = sub.add_parser("anki", help="sync | status | refresh | ankiweb | activate")
+    s.add_argument("action", choices=["sync", "status", "refresh", "ankiweb", "activate"])
+    s.add_argument("--module", type=int); s.add_argument("--no-web", action="store_true")
+    s.set_defaults(f=cmd_anki)
+
+    s = sub.add_parser("check", help="data quality checks"); s.add_argument("--deep", action="store_true")
+    s.set_defaults(f=cmd_check)
+
+    s = sub.add_parser("status", help="print project status; --write updates STATUS.md")
+    s.add_argument("--write", action="store_true")
+    s.set_defaults(f=cmd_status)
+
+    s = sub.add_parser("import-notes", help="import known vocabulary from a .docx/.txt of your notes")
+    s.add_argument("path")
+    s.set_defaults(f=cmd_import_notes)
+
+    s = sub.add_parser("serve", help="run the dashboard in the foreground")
+    s.add_argument("--port", type=int); s.add_argument("--reload", action="store_true")
+    s.set_defaults(f=cmd_serve)
+
+    s = sub.add_parser("open", help="start the dashboard in the background (if needed) and open the browser")
+    s.set_defaults(f=cmd_open)
+
+    s = sub.add_parser("backup", help="backup the DB"); s.add_argument("--tag")
+    s.set_defaults(f=cmd_backup)
+
+    s = sub.add_parser("prompt", help="print the current conversation prompt"); s.add_argument("--modules")
+    s.set_defaults(f=cmd_prompt)
+
+    a = p.parse_args(argv)
+    code = 0
+    try:
+        a.f(a)
+    except SystemExit as e:
+        code = e.code if isinstance(e.code, int) else 1
+    except Exception as e:
+        import traceback
+        traceback.print_exc()
+        code = 1
+    finally:
+        if a.job_log:
+            print(f"[job] exit={code}", flush=True)
+    sys.exit(code)
+
+
+if __name__ == "__main__":
+    main()

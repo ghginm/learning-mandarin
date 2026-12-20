@@ -1,0 +1,86 @@
+{% extends "base.html" %}
+{% block content %}
+<section class="today">
+  <p class="eyebrow">{{ T("Что делать сегодня", "What to do today") }}</p>
+  <div class="card hero">
+    <div class="hero-main">
+      <h1>{{ rec.title }}</h1>
+      <p class="muted">{{ rec.subtitle }}</p>
+      {% if current %}
+      <ol class="stepper">
+        {% for s in current.steps %}
+        <li class="{{ 'done' if s.done }} {{ 'next' if s.next }} {{ 'opt' if s.optional }}">
+          <span class="dot">{% if s.done %}✓{% else %}{{ loop.index }}{% endif %}</span>
+          <a href="/module/{{ current.module.id }}?step={{ s.key }}">{{ s.name }}</a>
+          {% if s.next %}<em>{{ T("следующий шаг", "next step") }}</em>{% elif s.optional %}<em>{{ T("по желанию", "optional") }}</em>{% endif %}
+        </li>
+        {% endfor %}
+      </ol>
+      {% elif rec.kind in ('new','repeat') and rec.module %}
+      <p class="small">{{ pick(rec.module.d, "summary") }}</p>
+      {% endif %}
+    </div>
+    <div class="hero-cta">
+      <a class="btn primary big" href="{{ rec.url }}">
+        {% if rec.kind == 'continue' %}{{ T("Продолжить", "Continue") }}{% elif rec.kind == 'speak' %}{{ T("К разговору", "Go to speaking") }}{% elif rec.kind == 'prepare' %}{{ T("В библиотеку", "Open library") }}{% else %}{{ T("Начать", "Start") }}{% endif %}
+      </a>
+    </div>
+  </div>
+  {% if rec.alts %}
+  <div class="alts">
+    <span class="muted small">{{ T("Или на выбор:", "Or choose:") }}</span>
+    {% for a in rec.alts %}<a class="chip" href="{{ a.url }}">{{ a.title }}</a>{% endfor %}
+  </div>
+  {% endif %}
+</section>
+
+<section class="grid3">
+  <div class="card">
+    <h3>{{ T("Повторение в Anki", "Anki review") }}</h3>
+    {% if anki.ok %}
+      <p class="stat"><b>{{ anki.due }}</b> {{ T("к повторению", "due") }} · <b>{{ anki.new }}</b> {{ T("новых доступно", "new available") }}</p>
+      <p class="muted small">{{ T("Сегодня повторено:", "Reviewed today:") }} {{ anki.reviewed_today }}</p>
+      <form method="post" action="/anki/review"><button class="btn">{{ T("Открыть повторение", "Open review") }}</button></form>
+    {% else %}
+      <p class="muted">{{ T("Anki не запущен. Повторяйте карточки на телефоне или запустите Anki на ПК.", "Anki is not running. Review the cards on your phone or start Anki on the PC.") }}</p>
+      <form method="post" action="/anki/launch"><button class="btn">{{ T("Запустить Anki", "Start Anki") }}</button></form>
+    {% endif %}
+  </div>
+  <div class="card">
+    <h3>{{ T("Разговорная практика", "Conversation practice") }}</h3>
+    <p class="stat"><b>{{ week.conversations }}</b> {{ T("из", "of") }} {{ week.conversations_target }} {{ T("на этой неделе", "this week") }}</p>
+    {% if conv_due %}
+      <p class="small">{{ T("Пора поговорить: материал", "Time to talk: the material of") }} {% for m in speak_mods %}«{{ mtitle(m) }}»{% if not loop.last %}, {% endif %}{% endfor %} {{ T("уже закреплён.", "is already consolidated.") }}</p>
+      <a class="btn accent" href="/speak">{{ T("Подготовить разговор", "Prepare a conversation") }}</a>
+    {% elif speak_mods %}
+      <p class="muted small">{{ T("Следующая сессия — по теме", "Next session — on") }} «{{ mtitle(speak_mods[0]) }}».</p>
+      <a class="btn" href="/speak">{{ T("Открыть", "Open") }}</a>
+    {% else %}
+      <p class="muted small">{{ T("Станет доступна после первого закрепления модуля (повторного прохождения или оценки «в основном понятно»).", "Becomes available once a module is consolidated (a second pass or a \"mostly understood\" rating).") }}</p>
+    {% endif %}
+  </div>
+  <div class="card">
+    <h3>{{ T("Эта неделя", "This week") }}</h3>
+    <div class="bar"><span style="width: {{ week.pct }}%"></span></div>
+    <p class="stat"><b>{{ week.minutes|minutes }}</b> {{ T("из", "of") }} {{ week.target|minutes }}</p>
+    <p class="muted small">{{ T("Шагов", "Steps") }}: {{ week.steps }} · {{ T("прохождений", "passes") }}: {{ week.attempts_finished }} · {{ T("разговоров", "conversations") }}: {{ week.conversations }}</p>
+  </div>
+</section>
+
+{% if repeat %}
+<section>
+  <h2>{{ T("Стоит повторить", "Worth reviewing") }}</h2>
+  <div class="list">
+    {% for m in repeat %}
+    <a class="row" href="/module/{{ m.id }}">
+      <span><b>{{ mtitle(m) }}</b> <span class="muted">· {{ m.state.repeat_reason }}</span></span>
+      <span class="chip soft">{{ MODES[m.state.suggested_mode] }}</span>
+    </a>
+    {% endfor %}
+  </div>
+</section>
+{% endif %}
+
+<p class="muted small foot">{{ T("Модулей готово", "Modules ready") }}: {{ n_modules }}, {{ T("ещё не начато", "not started yet") }}: {{ ready_new }}.
+{% if ready_new < 2 %}<a href="/library">{{ T("Подготовить ещё материал →", "Prepare more material →") }}</a>{% endif %}</p>
+{% endblock %}

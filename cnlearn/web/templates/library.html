@@ -1,0 +1,77 @@
+{% extends "base.html" %}
+{% block content %}
+<h1>{{ T("Библиотека", "Library") }}</h1>
+<p class="muted">{{ T("Подготовка материала: скачивание → распознавание речи → отбор 8–12 выражений → аудиофрагменты → карточки Anki → модуль. Обычно этим занимается агент; кнопки ниже делают то же самое.", "Material preparation: download → speech recognition → selection of 8–12 expressions → audio clips → Anki cards → module. Usually the agent does this; the buttons below do the same.") }}</p>
+
+{% if not cookies_ok %}
+<div class="card warn-card small">
+  <b>YouTube:</b> {{ T("если подготовка падает с ошибкой «Sign in to confirm you're not a bot», экспортируйте cookies.txt из браузера, где вы вошли в YouTube, и сохраните как", "if preparation fails with \"Sign in to confirm you're not a bot\", export cookies.txt from a browser where you are signed in to YouTube and save it as") }} <code>{{ cookies_path }}</code> ({{ T("см. README → «YouTube cookies»", "see README → \"YouTube cookies\"") }}).
+</div>
+{% endif %}
+
+<div class="grid2">
+  <div class="card">
+    <h3>{{ T("Подготовить модули", "Prepare modules") }}</h3>
+    <p class="small">{{ T("В очереди", "Queued") }}: <b>{{ counts.get('queued', 0) + counts.get('downloaded', 0) + counts.get('transcribed', 0) + counts.get('selected', 0) }}</b> ·
+      {{ T("готово", "ready") }}: <b>{{ counts.get('built', 0) }}</b>{% if counts.get('failed') %} · {{ T("ошибки", "errors") }}: <b>{{ counts.get('failed') }}</b>{% endif %}</p>
+    <form method="post" action="/library/prepare" class="inline">
+      <select name="count"><option value="1">{{ T("следующий 1", "next 1") }}</option><option value="2">{{ T("следующие 2", "next 2") }}</option><option value="4" selected>{{ T("следующие 4 (≈2 недели)", "next 4 (≈2 weeks)") }}</option><option value="8">{{ T("следующие 8", "next 8") }}</option></select>
+      <button class="btn primary">{{ T("Подготовить", "Prepare") }}</button>
+    </form>
+    {% if jobs %}
+    <h4>{{ T("Последние задачи", "Recent jobs") }}</h4>
+    <ul class="jobs small">{% for j in jobs %}<li><a href="/jobs/{{ j.id }}">{{ j.kind }}</a> · {{ j.started_at|date }} · <span class="job-{{ j.status }}">{{ j.status }}</span></li>{% endfor %}</ul>
+    {% endif %}
+  </div>
+  <div class="card">
+    <h3>{{ T("Добавить материал", "Add material") }}</h3>
+    <form method="post" action="/library/add" class="stack small">
+      <select name="kind" onchange="document.getElementById('extra').placeholder={channel:'{{ T('Фильтр серии (regex), напр. Level 1|EP\\\\d', 'Series filter (regex), e.g. Level 1|EP\\\\d') }}',video:'',local:'{{ T('Название (необязательно)', 'Title (optional)') }}',transcript:'{{ T('ID видео из таблицы ниже', 'Video ID from the table below') }}'}[this.value]">
+        <option value="video">{{ T("Видео YouTube по ссылке", "YouTube video by link") }}</option>
+        <option value="channel">{{ T("Канал YouTube", "YouTube channel") }}</option>
+        <option value="local">{{ T("Локальный видеофайл (путь)", "Local video file (path)") }}</option>
+        <option value="transcript">{{ T("Транскрипция (.srt/.vtt/.txt, путь)", "Transcript (.srt/.vtt/.txt, path)") }}</option>
+      </select>
+      <input name="value" placeholder="{{ T('Ссылка или путь к файлу', 'Link or file path') }}" required>
+      <input name="extra" id="extra" placeholder="">
+      <button class="btn">{{ T("Добавить", "Add") }}</button>
+    </form>
+  </div>
+</div>
+
+<h2>{{ T("Источники", "Sources") }}</h2>
+<div class="list">
+{% for s in srcs %}
+  <div class="row">
+    <span><b>{{ s.title or s.url }}</b> <span class="muted small">· {{ s.kind }} · {{ s.n }} {{ T("видео", "videos") }}{% if s.series_filter %} · {{ T("авто-очередь", "auto-queue") }}: <code>{{ s.series_filter }}</code>{% endif %}</span></span>
+    <form method="post" action="/library/source/{{ s.id }}/refresh"><button class="btn ghost small">{{ T("Обновить список", "Refresh list") }}</button></form>
+  </div>
+{% else %}<p class="muted">{{ T("Нет источников.", "No sources.") }}</p>{% endfor %}
+</div>
+
+<h2>{{ T("Видео", "Videos") }}</h2>
+<table class="tbl vids">
+  <tr><th>#</th><th>{{ T("Видео", "Video") }}</th><th>{{ T("Длит.", "Length") }}</th><th>{{ T("Статус", "Status") }}</th><th></th></tr>
+  {% for v in vids %}
+  <tr class="st-{{ v.status }}">
+    <td class="muted small">{{ v.id }}</td>
+    <td>{% if v.module_id %}<a href="/module/{{ v.module_id }}">{{ v.title }}</a>{% else %}{{ v.title }}{% endif %}
+      {% if v.level %}<span class="chip soft small">L{{ v.level }}{% if v.episode %} EP{{ v.episode|int }}{% endif %}</span>{% endif %}
+      {% if v.status_detail and v.status == 'failed' %}<div class="small err">{{ v.status_detail[:240] }}</div>{% endif %}</td>
+    <td class="small">{% if v.duration %}{{ (v.duration/60)|round|int }} {{ T("мин", "min") }}{% endif %}</td>
+    <td><span class="status s-{{ v.status }}">{{ v.status }}</span></td>
+    <td class="actions">
+      {% if v.status in ('new','skipped','failed') %}
+        <form method="post" action="/library/video/{{ v.id }}/status"><input type="hidden" name="status" value="queued"><button class="btn ghost small">{{ T("в очередь", "queue") }}</button></form>
+      {% endif %}
+      {% if v.status not in ('built',) %}
+        <form method="post" action="/library/prepare"><input type="hidden" name="video_id" value="{{ v.id }}"><button class="btn ghost small">{{ T("подготовить", "prepare") }}</button></form>
+      {% endif %}
+      {% if v.status in ('queued','new') %}
+        <form method="post" action="/library/video/{{ v.id }}/status"><input type="hidden" name="status" value="skipped"><button class="btn ghost small">{{ T("пропустить", "skip") }}</button></form>
+      {% endif %}
+    </td>
+  </tr>
+  {% endfor %}
+</table>
+{% endblock %}

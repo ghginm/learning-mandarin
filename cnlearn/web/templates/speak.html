@@ -1,0 +1,71 @@
+{% extends "base.html" %}
+{% block content %}
+<h1>{{ T("Разговорная практика", "Conversation practice") }}</h1>
+<p class="muted">{{ T("На этой неделе:", "This week:") }} {{ week_done }} {{ T("из", "of") }} {{ cfg.learner.conversations_per_week }} {{ T("сессий по", "sessions of") }} {{ cfg.learner.conversation_minutes }} {{ T("минут", "minutes") }}.</p>
+
+{% if not p.prompt %}
+<div class="card">
+  <p>{{ T("Разговорная практика появится после того, как вы пройдёте хотя бы один модуль.", "Conversation practice appears once you have finished at least one module.") }}</p>
+  <a class="btn" href="/">{{ T("На главную", "Home") }}</a>
+</div>
+{% else %}
+<div class="card speak-card">
+  <p class="eyebrow">{{ cfg.learner.conversation_minutes }} {{ T("минут", "minutes") }} · {{ cfg.learner.level|capitalize }}</p>
+  <h2>{{ p.topic }}</h2>
+  <p><b>{{ T("Цель:", "Goal:") }}</b> {{ p.goal }}.</p>
+  <p class="muted small">{{ T("Контекст собран из модулей:", "Context built from the modules:") }} {{ p.module_titles|join(', ') }} — {{ p.n_confident }} {{ T("выражений вы уже понимаете уверенно,", "expressions you already understand confidently,") }} {{ p.n_introduced }} {{ T("только знакомы. Также учтены ранее изученные выражения и прошлый фидбек.", "only introduced. Earlier expressions and past feedback are included too.") }}</p>
+  <div class="btn-row">
+    <button class="btn primary big" id="copy-prompt">{{ T("Скопировать контекст", "Copy the context") }}</button>
+    <a class="btn accent big" href="https://chatgpt.com/" target="_blank" rel="noopener">{{ T("Открыть ChatGPT ↗", "Open ChatGPT ↗") }}</a>
+  </div>
+  <ol class="howto small">
+    <li>{{ T("Скопируйте контекст и вставьте его в новый чат ChatGPT.", "Copy the context and paste it into a new ChatGPT chat.") }}</li>
+    <li>{{ T("Включите голосовой режим (Voice). Удобно на телефоне: тот же чат откроется в приложении ChatGPT.", "Turn on voice mode. Handy on the phone: the same chat opens in the ChatGPT app.") }}</li>
+    <li>{{ T("Отвечайте вслух, короткими фразами. Не понимаете — попросите сказать проще: «请再说一遍» / «慢一点».", "Answer out loud in short phrases. If you don't understand, ask for it simpler: «请再说一遍» / «慢一点».") }}</li>
+    <li>{{ T("В конце скопируйте обратную связь ChatGPT сюда и отметьте сессию.", "At the end, paste ChatGPT's feedback here and mark the session.") }}</li>
+  </ol>
+  <details><summary class="small">{{ T("Показать контекст", "Show the context") }}</summary><pre id="prompt-text" class="prompt">{{ p.prompt }}</pre></details>
+</div>
+
+<div class="card">
+  <h3>{{ T("Сессия завершена", "Session finished") }}</h3>
+  <form method="post" action="/speak/{{ conv_id }}/complete" class="stack">
+    <input type="hidden" name="attempt" value="{{ attempt or '' }}">
+    <label>{{ T("Минут:", "Minutes:") }} <input type="number" name="minutes" value="{{ cfg.learner.conversation_minutes }}" min="1" max="90" class="num"></label>
+    <div class="ratings">
+      <label class="rating"><input type="radio" name="self_rating" value="hard"><span>{{ T("Было трудно", "It was hard") }}</span></label>
+      <label class="rating"><input type="radio" name="self_rating" value="ok" checked><span>{{ T("Нормально", "OK") }}</span></label>
+      <label class="rating"><input type="radio" name="self_rating" value="good"><span>{{ T("Легко и уверенно", "Easy and confident") }}</span></label>
+    </div>
+    <textarea name="feedback" rows="4" placeholder="{{ T('Вставьте обратную связь от ChatGPT (необязательно)', 'Paste the feedback from ChatGPT (optional)') }}"></textarea>
+    <input name="review_items" placeholder="{{ T('Что повторить в следующий раз (например: 我想喝…, 早上几点起床)', 'What to practise next time (e.g. 我想喝…, 早上几点起床)') }}">
+    <button class="btn primary">{{ T("Отметить выполненной", "Mark as done") }}</button>
+  </form>
+</div>
+
+{% if mods|length > 1 %}
+<details class="card">
+  <summary class="small">{{ T("Выбрать другие модули для разговора", "Choose other modules for the conversation") }}</summary>
+  <form method="get" action="/speak" class="stack" onsubmit="this.modules.value=[...this.querySelectorAll('input[type=checkbox]:checked')].map(x=>x.value).join(',')">
+    <input type="hidden" name="modules">
+    {% if attempt %}<input type="hidden" name="attempt" value="{{ attempt }}">{% endif %}
+    {% for m in mods %}<label><input type="checkbox" value="{{ m.id }}" {{ 'checked' if m.id in selected }}> {{ mtitle(m) }}</label>{% endfor %}
+    <button class="btn">{{ T("Пересобрать контекст", "Rebuild the context") }}</button>
+  </form>
+</details>
+{% endif %}
+{% endif %}
+
+{% if history %}
+<h2>{{ T("История", "History") }}</h2>
+<div class="list">
+{% for h in history %}
+  <details class="row-d">
+    <summary><b>{{ h.completed_at|date }}</b> · {{ h.topic }} · {{ h.minutes }} {{ T("мин", "min") }} {% if h.self_rating %}<span class="chip soft small">{{ {'hard': T('трудно', 'hard'), 'ok': T('нормально', 'OK'), 'good': T('легко', 'easy')}[h.self_rating] }}</span>{% endif %}</summary>
+    {% if h.review_items %}<p class="small"><b>{{ T("Повторить:", "To practise:") }}</b> {{ h.review_items }}</p>{% endif %}
+    {% if h.feedback %}<pre class="prompt small">{{ h.feedback }}</pre>{% endif %}
+  </details>
+{% endfor %}
+</div>
+{% endif %}
+{% endblock %}
