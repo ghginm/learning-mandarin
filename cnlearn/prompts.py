@@ -76,11 +76,15 @@ def build(con, module_ids: list[int] | None = None) -> dict:
     L.append(tr("Ты мой собеседник для практики разговорного Mandarin Chinese (путунхуа).",
                 "You are my conversation partner for practising spoken Mandarin Chinese (Putonghua)."))
     L.append("")
+    native = config.get("learner", "native_language") or "English"
+    is_ru = native.strip().lower() in ("russian", "русский")
+    native_ru = "русский" if is_ru else native
+    also = "" if native.strip().lower() in ("english", "английский") else tr(", также понимаю английский",
+                                                                         "; I also understand English")
     L.append(tr(f"Мой уровень — {config.get('learner', 'level')}. Я знаю пиньинь и тоны, базовые слова и простые "
-                "конструкции. Понимаю на слух лучше, чем говорю. Мой родной язык — русский, также понимаю английский.",
+                f"конструкции. Понимаю на слух лучше, чем говорю. Мой родной язык — {native_ru}{also}.",
                 f"My level: {config.get('learner', 'level')}. I know pinyin and the tones, basic words and simple "
-                "constructions. I understand by ear better than I speak. My native language is Russian; I also "
-                "understand English."))
+                f"constructions. I understand by ear better than I speak. My native language is {native}{also}."))
     L.append("")
     L.append(tr(f"Тема занятия: {topic}.", f"Topic: {topic}."))
     L.append(tr(f"Цель сессии: {goal}.", f"Goal of the session: {goal}."))
@@ -130,9 +134,9 @@ def build(con, module_ids: list[int] | None = None) -> dict:
                 "- Ask one question at a time and wait for my spoken answer. Start with very simple questions and "
                 "make them gradually harder."))
     L.append(tr("- Если я не понимаю вопрос, сначала переформулируй его более простым китайским. Если всё ещё не "
-                "понятно — дай короткую подсказку на русском или английском.",
+                "понятно — дай короткую подсказку на " + ("русском" if is_ru else "английском") + ".",
                 "- If I don't understand a question, first rephrase it in simpler Chinese. If it's still unclear, "
-                "give a short hint in English or Russian."))
+                f"give a short hint in {'English' if not is_ru else 'English or Russian'}."))
     L.append(tr("- Помогай мне самому формулировать ответы: предложи начало фразы или два варианта ответа. Не "
                 "превращай разговор в лекцию по грамматике.",
                 "- Help me build my own answers: offer the start of a sentence or two possible answers. Don't turn "

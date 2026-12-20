@@ -35,9 +35,17 @@ CSS = """
 .src a { color: #999; }
 """
 
-LISTEN_FRONT = """<div class="kind">Слушайте · 听</div>
-{{Audio}}
-<div class="hint">Что сказано? Повторите вслух, потом откройте ответ.</div>"""
+# card labels follow [ui] language (config); the Chinese part is always shown
+LABELS = {
+    "ru": {"listen": "Слушайте", "listen_hint": "Что сказано? Повторите вслух, потом откройте ответ.",
+           "say": "Как сказать?", "say_hint": "Скажите вслух по-китайски."},
+    "en": {"listen": "Listen", "listen_hint": "What was said? Repeat it out loud, then show the answer.",
+           "say": "How do you say it?", "say_hint": "Say it out loud in Chinese."},
+}
+
+LISTEN_FRONT = """<div class="kind">{listen} · 听</div>
+{{{{Audio}}}}
+<div class="hint">{listen_hint}</div>"""
 
 LISTEN_BACK = """{{FrontSide}}
 <hr id="answer">
@@ -49,10 +57,10 @@ LISTEN_BACK = """{{FrontSide}}
 {{#Image}}<div class="img">{{Image}}</div>{{/Image}}
 <div class="src">{{#Link}}<a href="{{Link}}">{{Source}}</a>{{/Link}}{{^Link}}{{Source}}{{/Link}}</div>"""
 
-SITUATION_FRONT = """{{#Situation}}<div class="kind">Как сказать? · 怎么说</div>
-{{#Image}}<div class="img">{{Image}}</div>{{/Image}}
-<div class="situation">{{Situation}}</div>
-<div class="hint">Скажите вслух по-китайски.</div>{{/Situation}}"""
+SITUATION_FRONT = """{{{{#Situation}}}}<div class="kind">{say} · 怎么说</div>
+{{{{#Image}}}}<div class="img">{{{{Image}}}}</div>{{{{/Image}}}}
+<div class="situation">{{{{Situation}}}}</div>
+<div class="hint">{say_hint}</div>{{{{/Situation}}}}"""
 
 SITUATION_BACK = """{{FrontSide}}
 <hr id="answer">
@@ -62,10 +70,12 @@ SITUATION_BACK = """{{FrontSide}}
 {{Audio}}
 <div class="src">{{#Link}}<a href="{{Link}}">{{Source}}</a>{{/Link}}{{^Link}}{{Source}}{{/Link}}</div>"""
 
-TEMPLATES = {
-    "Listening": {"Front": LISTEN_FRONT, "Back": LISTEN_BACK},
-    "Situation": {"Front": SITUATION_FRONT, "Back": SITUATION_BACK},
-}
+def templates() -> dict:
+    lab = LABELS.get(config.get("ui", "language"), LABELS["en"])
+    return {
+        "Listening": {"Front": LISTEN_FRONT.format(**lab), "Back": LISTEN_BACK},
+        "Situation": {"Front": SITUATION_FRONT.format(**lab), "Back": SITUATION_BACK},
+    }
 
 
 class AnkiUnavailable(RuntimeError):
@@ -100,9 +110,9 @@ def ensure_setup() -> None:
     invoke("createDeck", deck=deck())
     if MODEL not in invoke("modelNames"):
         invoke("createModel", modelName=MODEL, inOrderFields=FIELDS, css=CSS, isCloze=False,
-               cardTemplates=[{"Name": n, **t} for n, t in TEMPLATES.items()])
+               cardTemplates=[{"Name": n, **t} for n, t in templates().items()])
     else:
-        invoke("updateModelTemplates", model={"name": MODEL, "templates": TEMPLATES})
+        invoke("updateModelTemplates", model={"name": MODEL, "templates": templates()})
         invoke("updateModelStyling", model={"name": MODEL, "css": CSS})
 
 
@@ -120,7 +130,8 @@ def note_payload(con, ex: dict) -> tuple[dict, list[str], list[tuple[str, Path]]
                        "JOIN videos v ON v.id=c.video_id JOIN module_items mi ON mi.clip_id=c.id "
                        "WHERE c.expression_id=? ORDER BY (mi.module_id = ?) DESC, c.id LIMIT 1",
                   (ex["id"], ex["first_module_id"]))
-    mods = db.rows(con, "SELECT m.slug, m.topic, m.level, m.title FROM module_items mi JOIN modules m "
+    mods = db.rows(con, "SELECT m.slug, m.topic, m.level, m.title, json_extract(m.data, '$.title_en') title_en "
+                        "FROM module_items mi JOIN modules m "
                         "ON m.id=mi.module_id WHERE mi.expression_id=? ORDER BY m.seq", (ex["id"],))
     prim = config.get("content", "translation_primary")
     sec = config.get("content", "translation_secondary")
@@ -146,7 +157,8 @@ def note_payload(con, ex: dict) -> tuple[dict, list[str], list[tuple[str, Path]]
     fields = {"UID": ex["uid"], "Audio": audio_field, "Hanzi": ex["hanzi"], "Pinyin": ex.get("pinyin") or "",
               "Meaning": meaning, "Meaning2": meaning2 or "", "Note": ex.get("note") or "", "Image": image_field,
               "Situation": situation, "Source": source, "Link": link,
-              "Module": mods[0]["title"] if mods else ""}
+              "Module": ((mods[0]["title_en"] or mods[0]["title"]) if config.get("ui", "language") == "en"
+                         else mods[0]["title"]) if mods else ""}
     tags = ["cnl"]
     for m in mods:
         tags.append(f"cnl::mod::{_tag(m['slug'])}")

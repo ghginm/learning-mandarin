@@ -36,7 +36,7 @@ async def _lang_mw(request: Request, call_next):
 def set_language(request: Request, code: str, next: str = ""):
     back = next if next.startswith("/") and not next.startswith("//") else request.headers.get("referer") or "/"
     resp = RedirectResponse(back, status_code=303)
-    resp.set_cookie("lang", code if code in i18n.LANGS else i18n.DEFAULT, max_age=10 * 365 * 86400,
+    resp.set_cookie("lang", code if code in i18n.LANGS else i18n.default(), max_age=10 * 365 * 86400,
                     samesite="lax")
     return resp
 

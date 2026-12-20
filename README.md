@@ -1,80 +1,131 @@
-# Chinese Learning Workspace
+# Learning Mandarin — a local comprehensible-input workspace
 
-Локальная система для изучения разговорного китайского: **видео (comprehensible input) → аудирование →
-shadowing → Anki → разговор с ChatGPT Voice**. Материал готовится автоматически (агент + pipeline), вы только
-занимаетесь.
+A local system for learning **spoken** Mandarin from native-speaker video:
+**video (comprehensible input) → listening → shadowing → Anki → conversation with ChatGPT Voice**.
 
-## Каждый день
+Material is prepared automatically. A pipeline does the heavy work (speech recognition, clip cutting, Anki cards);
+an AI agent (Claude Code) chooses the phrases and keeps a few modules ready ahead of you. You only study.
 
-1. Ярлык **«Chinese Learning»** на рабочем столе → откроется dashboard (`http://127.0.0.1:8770`).
-2. Главный экран отвечает на вопрос «Что мне делать сегодня?» — нажмите **Начать / Продолжить**.
-3. Модуль — это 5 шагов с инструкциями и временем: просмотр видео → аудирование фрагментов → shadowing →
-   карточки Anki → разговорная практика. Шаги отмечаются кнопкой, прерваться можно в любой момент.
-4. В конце прохождения — самооценка понимания; система предложит следующий шаг (повторить или идти дальше).
-   Это совет, а не ограничение.
-5. Вне дома — Anki на телефоне (аудиокарточки работают офлайн).
+- **Audio-first:** every card and exercise uses the original speech from the video — no synthetic voices.
+- **Quality over quantity:** 8–12 short, complete, reusable phrases (2–8 s) per video, not a card per word.
+- **Never loses your history:** re-runs are idempotent; Anki notes are updated in place, review history is kept.
+- **Dashboard in English or Russian** (switch in the header).
 
-Повторное прохождение не создаёт новых карточек и не сбрасывает историю: модуль хранит все попытки,
-отметки «понял на слух» и оценки.
+## Daily use
 
-## Разговорная практика (ChatGPT Voice)
+1. Open the dashboard (desktop shortcut, or `cn open` → `http://127.0.0.1:8770`).
+2. The home screen answers "What should I do today?" — press **Start / Continue**.
+3. A module is 5 steps with instructions and suggested time: watch the video → listen to the clips → shadowing →
+   Anki cards → conversation practice. Mark steps as done; you can stop at any point.
+4. At the end of a pass rate your comprehension; the dashboard suggests what's next (repeat or move on).
+   It is advice, not a restriction.
+5. Away from the computer: Anki on your phone (audio cards work offline).
 
-Dashboard сам предложит её (по умолчанию 2 × 10 минут в неделю), когда материал закреплён.
-**Скопировать контекст → Открыть ChatGPT → вставить → включить голосовой режим.** Удобно продолжить тот же чат
-в приложении ChatGPT на телефоне. В конце вставьте обратную связь ChatGPT в форму и отметьте сессию —
-«что повторить» попадёт в следующий prompt.
+Repeating a module creates no new cards and resets nothing: every attempt, "understood by ear" mark and
+rating is kept.
 
-## Первоначальная настройка (один раз)
+### Conversation practice (ChatGPT Voice)
 
-### 1. Anki + AnkiConnect + AnkiWeb
+The dashboard suggests it (by default 2 × 10 minutes a week) once the material is consolidated.
+**Copy context → Open ChatGPT → paste → switch on voice mode.** You can continue the same chat in the ChatGPT phone
+app. Afterwards paste ChatGPT's feedback into the form — "what to review" goes into the next prompt.
 
-Anki уже установлен (`%LOCALAPPDATA%\Programs\Anki`).
+## Setup (Windows, once)
 
-1. Запустите Anki, выберите язык.
-2. **Tools → Add-ons → Get Add-ons…** → код `2055492159` (AnkiConnect) → перезапустите Anki.
-3. Нажмите **Sync** и войдите в аккаунт AnkiWeb (создайте, если нет).
-4. На телефоне: **AnkiDroid** (Android, бесплатно) или **AnkiMobile** (iOS) → войдите в тот же аккаунт → Sync.
+Requirements: Windows 10/11, Python 3.12, [FFmpeg](https://ffmpeg.org/) on `PATH`, an NVIDIA GPU recommended
+(Whisper runs on CPU too, just slowly), [Claude Code](https://claude.com/claude-code) for phrase selection
+(optional: without it a heuristic selection is used and modules are marked *draft*), Anki desktop.
 
-Карточки попадают в колоду **Chinese CI**:
-- *Listening*: лицевая сторона — только оригинальное аудио; обратная — иероглифы, пиньинь, перевод, кадр из видео,
-  ссылка на момент видео.
-- *Situation* (для 3–5 ключевых фраз модуля): ситуация → вы говорите фразу → проверка по аудио.
+### 1. Install
 
-Карточки модулей, подготовленных заранее, лежат приостановленными и включаются, когда вы начинаете модуль.
-
-### 2. YouTube cookies (если YouTube просит подтвердить, что вы не бот)
-
-Скачивание видео с YouTube иногда блокируется (особенно через VPN). Тогда:
-
-1. Установите расширение для Chrome **«Get cookies.txt LOCALLY»**.
-2. Откройте youtube.com, где вы вошли в аккаунт (можно отдельный Google-аккаунт), нажмите расширение →
-   *Export* (формат Netscape).
-3. Сохраните файл как `%LOCALAPPDATA%\cnlearn\youtube_cookies.txt`
-   (то есть `C:\Users\<вы>\AppData\Local\cnlearn\youtube_cookies.txt`).
-
-Файл хранится вне Google Drive, потому что содержит вашу сессию. Альтернатива — скачать видео самостоятельно и
-добавить его как локальный файл в «Библиотеке».
-
-## Добавление материала
-
-Обычно этим занимается агент (см. `AGENTS.md`): поддерживает 2–4 готовых модуля вперёд и подбирает новые
-источники. Вручную — dashboard → **Библиотека**: канал YouTube, отдельное видео, локальный файл, транскрипция;
-кнопка **Подготовить** (1–8 видео за раз, ≈ 3–5 минут на видео).
-
-## Команды (для агента и для отладки)
-
-```
-cn open                      # запустить dashboard
-cn prepare --next 4          # подготовить 4 следующих модуля
-cn anki sync                 # синхронизировать карточки с Anki и AnkiWeb
-cn check                     # проверка качества данных
-cn status --write            # обновить STATUS.md
+```powershell
+git clone https://github.com/ghginm/learning-mandarin.git
+cd learning-mandarin
+py -3.12 -m venv "$env:LOCALAPPDATA\cnlearn\venv"
+& "$env:LOCALAPPDATA\cnlearn\venv\Scripts\pip.exe" install -e .
+.\cn.cmd init          # create the database, add the starter channel (Zhangkai Chinese, Level 1)
+.\cn.cmd open          # start the dashboard
 ```
 
-Полный список — `cn --help` и `AGENTS.md`.
+The venv, downloaded videos and Whisper models (~5 GB) live in `%LOCALAPPDATA%\cnlearn`, outside the project.
 
-## Где хранятся данные
+Desktop shortcut (optional):
 
-- `data/` (в Google Drive, т.е. с бэкапом): БД `learn.db`, аудиофрагменты, кадры, транскрипции, бэкапы БД.
-- `%LOCALAPPDATA%\cnlearn\`: Python-окружение, скачанные видео, модели распознавания речи (≈ 5 ГБ), логи.
-- Настройки — `config.toml` (число выражений на видео, языки перевода, недельная цель, колода Anki).
+```powershell
+$s = (New-Object -ComObject WScript.Shell).CreateShortcut("$([Environment]::GetFolderPath('Desktop'))\Chinese Learning.lnk")
+$s.TargetPath = "$env:LOCALAPPDATA\cnlearn\venv\Scripts\pythonw.exe"
+$s.Arguments = "-m cnlearn.launch"
+$s.WorkingDirectory = (Get-Location).Path
+$s.IconLocation = "$((Get-Location).Path)\assets\icon.ico,0"
+$s.Save()
+```
+
+### 2. Settings
+
+`config.toml` holds the shared defaults (English UI, English card translations, 10 expressions per video,
+weekly target…). Put personal overrides in **`config.local.toml`** (git-ignored), for example a Russian setup:
+
+```toml
+[ui]
+language = "ru"                  # dashboard default language (the RU/EN switch still works)
+
+[learner]
+native_language = "Russian"      # used in the ChatGPT prompt
+notes_file = "my_words.docx"     # optional: words you already know (.docx/.txt), imported by `cn init`
+
+[content]
+translation_primary = "ru"       # translation on Anki cards
+translation_secondary = "en"     # second, smaller translation ("" to hide)
+```
+
+### 3. Anki + AnkiConnect + AnkiWeb
+
+1. Install [Anki](https://apps.ankiweb.net/), start it.
+2. **Tools → Add-ons → Get Add-ons…** → code `2055492159` (AnkiConnect) → restart Anki.
+3. Press **Sync** and sign in to AnkiWeb (create an account if needed).
+4. On the phone: **AnkiDroid** (Android, free) or **AnkiMobile** (iOS) → same account → Sync.
+
+Cards go to the **Chinese CI** deck:
+- *Listening*: front — the original audio only; back — characters, pinyin, translation, a video frame, a link to
+  that moment in the video.
+- *Situation* (3–5 key phrases per module): a situation → you say the phrase → check against the audio.
+
+Cards of modules prepared in advance stay suspended until you start the module.
+
+### 4. YouTube cookies (only if YouTube asks to confirm you're not a bot)
+
+Downloads are sometimes blocked (especially via VPN). Then:
+
+1. Install the Chrome extension **"Get cookies.txt LOCALLY"**.
+2. Open youtube.com while signed in (a separate Google account is fine), click the extension → *Export*
+   (Netscape format).
+3. Save the file as `%LOCALAPPDATA%\cnlearn\youtube_cookies.txt`.
+
+The file contains your session: it is kept outside the project and must never be committed. Alternative: download
+the video yourself and add it as a local file in the Library.
+
+## Adding material
+
+Usually the agent does it (see `AGENTS.md`): it keeps 2–4 modules ready and looks for new sources. By hand:
+dashboard → **Library**: a YouTube channel, a single video, a local file, a transcript; **Prepare** button
+(1–8 videos at a time, ≈ 3–5 minutes per video on a GPU).
+
+## Commands
+
+```
+cn open                      # start the dashboard
+cn prepare --next 4          # prepare the next 4 modules
+cn anki sync                 # sync cards with Anki and AnkiWeb
+cn check                     # data quality checks
+cn status --write            # update STATUS.md
+```
+
+Full list: `cn --help` and `AGENTS.md`.
+
+## Where data lives
+
+- `data/` (git-ignored — your personal data): the database `learn.db` with your progress, audio clips, frames,
+  transcripts, database backups. Keep the project folder in a synced folder (e.g. Google Drive) for a backup.
+- `%LOCALAPPDATA%\cnlearn\`: Python environment, downloaded videos, speech-recognition models, logs.
+
+Clips and frames are cut from third-party videos for personal study only; don't publish them.

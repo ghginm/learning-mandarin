@@ -1,4 +1,4 @@
-"""UI language (ru | en) for the dashboard. Russian is the default.
+"""UI language (ru | en) for the dashboard. The default comes from config: [ui] language (English unless set).
 
 The language is chosen per request (cookie `lang`, set by the RU/EN switch) and kept in a context variable, so
 code anywhere (templates, study.py, prompts.py) can call `tr("по-русски", "in English")`. Strings live next to
@@ -10,22 +10,27 @@ from collections.abc import Mapping
 from contextvars import ContextVar
 
 LANGS = ("ru", "en")
-DEFAULT = "ru"
-_lang: ContextVar[str] = ContextVar("lang", default=DEFAULT)
+_lang: ContextVar[str | None] = ContextVar("lang", default=None)
+
+
+def default() -> str:
+    from . import config
+    lang = config.get("ui", "language")
+    return lang if lang in LANGS else "en"
 
 
 def set_lang(lang: str | None) -> str:
-    lang = lang if lang in LANGS else DEFAULT
+    lang = lang if lang in LANGS else default()
     _lang.set(lang)
     return lang
 
 
 def lang() -> str:
-    return _lang.get()
+    return _lang.get() or default()
 
 
 def is_en() -> bool:
-    return _lang.get() == "en"
+    return lang() == "en"
 
 
 def tr(ru: str, en: str) -> str:

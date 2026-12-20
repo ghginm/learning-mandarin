@@ -48,7 +48,7 @@ SCHEMA = {
 }
 
 INSTRUCTIONS = """You are preparing a study module from a Mandarin comprehensible-input video for a learner of SPOKEN Mandarin.
-Learner: native Russian speaker, reads English; level: {level} (knows pinyin and tones, roughly HSK 1–2 basics: greetings, 我是/我想/我会/我在, numbers, dates, simple questions with 吗/呢/什么/哪儿).
+Learner: native {native} speaker, reads English; level: {level} (knows pinyin and tones, roughly HSK 1–2 basics: greetings, 我是/我想/我会/我在, numbers, dates, simple questions with 吗/呢/什么/哪儿).
 
 Video: "{title}" ({author}).
 
@@ -124,6 +124,7 @@ def build_prompt(video: dict, tr: dict, cands: list[dict], known_words: list[str
     return INSTRUCTIONS.format(
         level=config.get("learner", "level"), title=video.get("title") or "", author=video.get("author") or "",
         n=n, n_lo=max(4, n - 2), n_hi=n + 2, s=config.get("content", "shadowing_per_module"),
+        native=config.get("learner", "native_language") or "English",
         known_exprs="、".join(known_exprs[-200:]) or "(none yet)",
         known_words="、".join(known_words[:600]) or "(none)",
         reference=(reference or "")[:6000], transcript="\n".join(lines)[:20000], candidates="\n".join(cl))

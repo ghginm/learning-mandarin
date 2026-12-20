@@ -323,7 +323,7 @@ def speak_modules(con, mods: list[dict] | None = None, limit: int = 2) -> list[d
 # ---------------------------------------------------- recommendation ---
 
 def recommend(con) -> dict:
-    """The single answer to «Что мне делать сегодня?» (What should I do today?) plus alternatives (never a hard restriction)."""
+    """The single answer to "What should I do today?" plus alternatives (never a hard restriction)."""
     mods = modules_with_state(con)
     by_id = {m["id"]: m for m in mods}
     alts: list[dict] = []

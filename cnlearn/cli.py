@@ -19,8 +19,9 @@ def _con():
 def cmd_init(a):
     con = _con()
     from . import pipeline, sources
-    notes = config.ROOT / "learning.docx"
-    if notes.exists() and not db.kv_get(con, "notes_imported"):
+    nf = config.get("learner", "notes_file")  # optional: your own vocabulary notes (.docx/.txt)
+    notes = (config.ROOT / config.expand(nf)) if nf else None
+    if notes and notes.exists() and not db.kv_get(con, "notes_imported"):
         r = pipeline.import_notes(con, notes)
         db.kv_set(con, "notes_imported", r)
         print(f"notes imported: {r}")
@@ -209,7 +210,7 @@ def main(argv=None):
     p.add_argument("--job-log", action="store_true", help=argparse.SUPPRESS)
     sub = p.add_subparsers(dest="cmd", required=True)
 
-    s = sub.add_parser("init", help="create DB, import learning.docx vocabulary, add Zhangkai channel")
+    s = sub.add_parser("init", help="create DB, import vocabulary notes ([learner] notes_file), add the Zhangkai channel")
     s.add_argument("--offline", action="store_true")
     s.set_defaults(f=cmd_init)
 

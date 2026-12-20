@@ -1,7 +1,9 @@
 """Paths and settings.
 
-Project data (DB, clips, transcripts) lives in the project folder (backed up by Google Drive).
+Project data (DB, clips, transcripts) lives in data/ inside the project folder (git-ignored: it is personal).
 Heavy / regenerable things (venv, downloaded videos, Whisper models) live in %LOCALAPPDATA%/cnlearn.
+
+Settings: DEFAULTS < config.toml (shared, in git) < config.local.toml (personal overrides, git-ignored).
 """
 from __future__ import annotations
 
@@ -28,10 +30,11 @@ for _p in (DATA, MEDIA, TRANSCRIPTS, PREPARED, BACKUPS, CACHE, DOWNLOADS, LOGS):
     _p.mkdir(parents=True, exist_ok=True)
 
 DEFAULTS = {
-    "learner": {"level": "beginner", "weekly_minutes_target": 180, "conversations_per_week": 2,
-                "conversation_minutes": 10},
+    "ui": {"language": "en"},
+    "learner": {"level": "beginner", "native_language": "English", "weekly_minutes_target": 180,
+                "conversations_per_week": 2, "conversation_minutes": 10, "notes_file": ""},
     "content": {"expressions_per_video": 10, "shadowing_per_module": 5, "clip_min_sec": 1.5,
-                "clip_max_sec": 8.5, "translation_primary": "ru", "translation_secondary": "en"},
+                "clip_max_sec": 8.5, "translation_primary": "en", "translation_secondary": ""},
     "asr": {"model": "large-v3", "compute_type": "float16"},
     "llm": {"enabled": True, "command": "claude", "model": ""},
     "anki": {"url": "http://127.0.0.1:8765", "deck": "Chinese CI",
@@ -44,12 +47,12 @@ DEFAULTS = {
 @lru_cache(maxsize=1)
 def settings() -> dict:
     cfg = {k: dict(v) for k, v in DEFAULTS.items()}
-    path = ROOT / "config.toml"
-    if path.exists():
-        with open(path, "rb") as f:
-            user = tomllib.load(f)
-        for section, values in user.items():
-            cfg.setdefault(section, {}).update(values)
+    for path in (ROOT / "config.toml", ROOT / "config.local.toml"):
+        if path.exists():
+            with open(path, "rb") as f:
+                user = tomllib.load(f)
+            for section, values in user.items():
+                cfg.setdefault(section, {}).update(values)
     if os.environ.get("CNLEARN_ANKI_URL"):  # tests
         cfg["anki"]["url"] = os.environ["CNLEARN_ANKI_URL"]
     return cfg

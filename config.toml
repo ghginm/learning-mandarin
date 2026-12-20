@@ -1,7 +1,20 @@
 # Chinese Learning Workspace — settings. Safe to edit; restart the dashboard after changes.
+# Personal overrides go to config.local.toml (same format, git-ignored), e.g.:
+#   [ui]
+#   language = "ru"
+#   [learner]
+#   native_language = "Russian"
+#   [content]
+#   translation_primary = "ru"
+#   translation_secondary = "en"
+
+[ui]
+language = "en"                   # dashboard default: "en" or "ru" (the EN/RU switch in the header overrides it)
 
 [learner]
 level = "beginner"
+native_language = "English"       # used in the ChatGPT conversation prompt and for Claude's notes
+notes_file = ""                   # optional .docx/.txt with words you already know (imported by `cn init`)
 weekly_minutes_target = 180       # ~3 hours a week
 conversations_per_week = 2        # ChatGPT Voice sessions
 conversation_minutes = 10
@@ -11,8 +24,8 @@ expressions_per_video = 10        # target 8–12 new expressions per video
 shadowing_per_module = 5          # phrases picked for shadowing
 clip_min_sec = 1.5
 clip_max_sec = 8.5
-translation_primary = "ru"        # shown first on cards and in the dashboard
-translation_secondary = "en"      # shown smaller ("" to hide)
+translation_primary = "en"        # card translation: "en" or "ru"
+translation_secondary = ""        # second, smaller translation on cards ("" to hide; e.g. "ru")
 
 [asr]
 model = "large-v3"
@@ -36,7 +49,7 @@ exe = ""                          # path to Anki (auto-detected if empty)
 [youtube]
 # Netscape cookies.txt exported from a browser where you are signed in to YouTube.
 # Needed only if YouTube shows "Sign in to confirm you're not a bot".
-# Kept outside Google Drive on purpose: it contains your session.
+# Kept outside the project folder on purpose: it contains your session. Never commit it.
 cookies_file = "%LOCALAPPDATA%/cnlearn/youtube_cookies.txt"
 
 [server]

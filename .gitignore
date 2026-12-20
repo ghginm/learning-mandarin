@@ -16,3 +16,5 @@ __pycache__/
 *.pyc
 .venv/
 venv/
+CLAUDE.local.md
+*.local.toml

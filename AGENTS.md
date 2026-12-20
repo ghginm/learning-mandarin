@@ -1,182 +1,192 @@
-# AGENTS.md — правила подготовки материала и поддержки проекта
+# AGENTS.md — how to prepare material and maintain the project
 
-Этот файл — инструкция для агента (Claude Code и др.), который ведёт библиотеку, готовит модули и поддерживает
-систему. Пользователь учит **разговорный** китайский (beginner, ~3 ч/неделю). Его время — на язык, не на организацию.
+Instructions for the agent (Claude Code or similar) that runs the library, prepares modules and maintains the
+system. The learner studies **spoken** Mandarin (beginner, ~3 h/week). Their time goes to the language, not to
+organisation.
 
-## Принципы (не нарушать)
+## Principles (do not break)
 
-1. **Audio-first.** Карточки и упражнения строятся на оригинальной речи носителей из видео. Синтетическая озвучка
-   не используется.
-2. **Качество > количество.** 8–12 выражений на видео (`config.toml → content.expressions_per_video`). Короткие
-   законченные фразы 2–8 с, частотная лексика, переиспользуемые конструкции, уровень i+1. Не карточка на каждое слово.
-3. **Никогда не разрушать историю обучения.**
-   - Не удалять заметки Anki и не менять поле `UID` у существующих заметок. Единственное исключение делает
-     код сам (`anki.retract_unused`): заметка выражения, выпавшего из всех модулей при повторном отборе, пока
-     она ещё ждала приостановленной (модуль не начат, 0 повторений, пользователь не трогал). Обновление полей
-     (`updateNoteFields`) не сбрасывает интервалы — это единственный допустимый способ правки.
-   - `expressions.uid` вычисляется один раз при создании и больше не пересчитывается (даже если исправлен текст).
-   - Не трогать таблицы `attempts`, `attempt_steps`, `clip_checks`, `conversations` руками.
-   - Схема БД только расширяется (`db.COLUMNS`), колонки/таблицы не удаляются.
-   - Перед рискованными операциями: `cn backup --tag <why>` (pipeline делает бэкап сам).
-4. **Идемпотентность.** Любую команду можно запустить повторно: дубликатов не появится (выражение = нормализованные
-   иероглифы; заметка Anki = поле UID).
-5. **Рекомендации — не ограничения.** Пользователь может проходить любой модуль в любом режиме.
-6. Минимум инфраструктуры: Python + SQLite + локальный веб-сервер. Не добавлять сервисы без необходимости.
-7. **Интерфейс двуязычный (RU по умолчанию / EN).** Переключатель в шапке, выбор в cookie `lang`. Любой новый
-   текст интерфейса пишется сразу в двух вариантах: в шаблонах `{{ T("по-русски", "in English") }}`, в Python
-   `i18n.tr(...)`, наборы подписей — `i18n.LDict(ru={...}, en={...})`, в JS `T('…', '…')`. Контент модулей
-   хранит пары полей `*_ru` / `*_en` (`summary`, `note`, `patterns.meaning`/`pattern_en`, `conversation.goal/topic`);
-   выбор поля — `pick(obj, "summary")`. Для старых модулей без английского: `cn translate`.
+1. **Audio-first.** Cards and exercises are built on the original native speech from the video. No synthetic
+   voices.
+2. **Quality over quantity.** 8–12 expressions per video (`config.toml → content.expressions_per_video`). Short
+   complete phrases of 2–8 s, frequent vocabulary, reusable constructions, level i+1. Not a card for every word.
+3. **Never destroy learning history.**
+   - Don't delete Anki notes and don't change the `UID` field of existing notes. The only exception is made by the
+     code itself (`anki.retract_unused`): the note of an expression that dropped out of every module on
+     re-selection while it was still waiting suspended (module not started, 0 reviews, untouched by the user).
+     Updating fields (`updateNoteFields`) doesn't reset intervals — it is the only allowed way to edit.
+   - `expressions.uid` is computed once at creation and never recomputed (even if the text is corrected).
+   - Don't edit the tables `attempts`, `attempt_steps`, `clip_checks`, `conversations` by hand.
+   - The DB schema only grows (`db.COLUMNS`); columns/tables are never removed.
+   - Before risky operations: `cn backup --tag <why>` (the pipeline backs up by itself).
+4. **Idempotency.** Any command can be re-run: no duplicates appear (expression = normalised characters; Anki
+   note = UID field).
+5. **Recommendations, not restrictions.** The user can take any module in any mode.
+6. Minimal infrastructure: Python + SQLite + a local web server. Don't add services without need.
+7. **Bilingual UI (EN / RU).** Switch in the header, choice stored in the `lang` cookie; default from
+   `[ui] language` in config. Any new UI text is written in both languages at once: in templates
+   `{{ T("по-русски", "in English") }}`, in Python `i18n.tr(...)`, label sets as `i18n.LDict(ru={...}, en={...})`,
+   in JS `T('…', '…')`. Module content stores field pairs `*_ru` / `*_en` (`summary`, `note`,
+   `patterns.meaning`/`pattern_en`, `conversation.goal/topic`); pick the field with `pick(obj, "summary")`.
+   For older modules without English: `cn translate`.
+8. **No personal data in git.** `data/` (progress DB, clips cut from videos, transcripts), notes files,
+   `STATUS.md`, cookies, `config.local.toml`, `CLAUDE.local.md` are git-ignored. Repository text (docs, comments,
+   commit messages) is in English.
 
-## Где что лежит
+## Where things are
 
-| Путь | Что |
+| Path | What |
 |---|---|
-| `cnlearn/` | код (pipeline, dashboard, Anki, рекомендации) |
-| `config.toml` | настройки пользователя |
-| `data/learn.db` | SQLite: библиотека, модули, выражения, попытки, разговоры |
-| `data/media/<video>/<uid>.mp3/.jpg` | аудиофрагменты и кадры (в Google Drive — бэкап) |
-| `data/transcripts/<video>.json` | распознанная речь (кэш Whisper, с word timestamps) |
-| `data/prepared/<video>/candidates.json` | кандидаты фраз с оценками |
-| `data/prepared/<video>/selection.json` | **источник истины для модуля** (можно править → `cn build`) |
-| `data/backups/` | ежедневные и pre-prepare бэкапы БД (последние 30) |
-| `%LOCALAPPDATA%\cnlearn\` | venv, скачанные видео, модели Whisper, логи задач (не в Drive намеренно) |
-| `STATUS.md` | снимок состояния проекта (`cn status --write`) |
+| `cnlearn/` | code (pipeline, dashboard, Anki, recommendations) |
+| `config.toml` / `config.local.toml` | shared defaults / personal overrides (git-ignored) |
+| `data/learn.db` | SQLite: library, modules, expressions, attempts, conversations |
+| `data/media/<video>/<uid>.mp3/.jpg` | audio clips and frames |
+| `data/transcripts/<video>.json` | recognised speech (Whisper cache, with word timestamps) |
+| `data/prepared/<video>/candidates.json` | phrase candidates with scores |
+| `data/prepared/<video>/selection.json` | **source of truth for a module** (editable → `cn build`) |
+| `data/backups/` | daily and pre-prepare DB backups (last 30) |
+| `%LOCALAPPDATA%\cnlearn\` | venv, downloaded videos, Whisper models, job logs (outside the project on purpose) |
+| `STATUS.md` | project state snapshot (`cn status --write`, git-ignored) |
 
-## Команды
+## Commands
 
-Все команды: `cn <команда>` (в корне проекта есть `cn.cmd`; в venv — `cn.exe`).
+All commands: `cn <command>` (`cn.cmd` in the project root; `cn.exe` in the venv).
 
-| Задача | Команда |
+| Task | Command |
 |---|---|
-| Запустить dashboard и открыть браузер | `cn open` (или ярлык «Chinese Learning» на рабочем столе) |
-| Dashboard в консоли (отладка) | `cn serve --reload` |
-| Добавить канал (+ авто-очередь по regex) | `cn add-channel <url> --filter "Level 1"` |
-| Обновить списки видео каналов | `cn refresh` |
-| Добавить видео по URL | `cn add-video <url> [--order 1003.5]` |
-| Добавить локальный файл | `cn add-local <path> --title ... [--transcript file.srt]` |
-| Приложить транскрипцию | `cn add-transcript <video_id> <file.srt/.vtt/.txt>` |
-| Подготовить следующий модуль / несколько | `cn prepare --next 1` / `cn prepare --next 4` |
-| Подготовить конкретное видео | `cn prepare --video <id> [--reselect] [--force-asr]` |
-| Пересобрать модуль после правки selection.json | `cn build <video_id>` |
-| Перепроверить границы клипов | `cn verify <video_id>` |
-| Синхронизировать карточки с Anki (+AnkiWeb) | `cn anki sync` |
-| Статус Anki / подтянуть статусы выражений | `cn anki status` / `cn anki refresh` |
-| Проверка качества данных | `cn check` (быстро) / `cn check --deep` (громкость клипов) |
-| Обновить STATUS.md | `cn status --write` |
-| Текущий разговорный prompt | `cn prompt` |
-| Дописать английские тексты модулям (режим EN) | `cn translate [video_id] [--force]` |
+| Start the dashboard and open the browser | `cn open` (or the desktop shortcut) |
+| Dashboard in the console (debugging) | `cn serve --reload` |
+| Add a channel (+ auto-queue by regex) | `cn add-channel <url> --filter "Level 1"` |
+| Refresh channel video lists | `cn refresh` |
+| Add a video by URL | `cn add-video <url> [--order 1003.5]` |
+| Add a local file | `cn add-local <path> --title ... [--transcript file.srt]` |
+| Attach a transcript | `cn add-transcript <video_id> <file.srt/.vtt/.txt>` |
+| Prepare the next module / several | `cn prepare --next 1` / `cn prepare --next 4` |
+| Prepare a specific video | `cn prepare --video <id> [--reselect] [--force-asr]` |
+| Rebuild a module after editing selection.json | `cn build <video_id>` |
+| Re-check clip boundaries | `cn verify <video_id>` |
+| Sync cards with Anki (+AnkiWeb) | `cn anki sync` |
+| Anki status / pull expression statuses | `cn anki status` / `cn anki refresh` |
+| Data quality check | `cn check` (fast) / `cn check --deep` (clip loudness) |
+| Update STATUS.md | `cn status --write` |
+| Current conversation prompt | `cn prompt` |
+| Add English texts to modules (EN mode) | `cn translate [video_id] [--force]` |
 
-Те же операции доступны в dashboard → «Библиотека» (запускаются фоновыми задачами, лог виден на странице задачи).
+The same operations are available in the dashboard → Library (run as background jobs; the log is shown on the job
+page).
 
-## Pipeline подготовки модуля (что делает `cn prepare`)
+## Module preparation pipeline (what `cn prepare` does)
 
-1. **Скачивание** (yt-dlp, 480p в локальный кэш) или локальный файл. Субтитры автора (`zh*`) берутся как справка.
-2. **Транскрипция:** faster-whisper `large-v3` на CUDA (float16, VAD, word timestamps) → `data/transcripts`.
-   Если приложены `.srt/.vtt` — используются их тайминги; `.txt` — как справочный текст для исправления ошибок ASR.
-3. **Сегментация:** предложения по пунктуации и паузам + клаузы по запятым. Граница по паузе допускается только
-   между словами jieba и не после служебных слов (在/把/的…): медленные дикторы делают паузы внутри слов (卫…生间).
-   Кандидаты с висящим хвостом («…，我», «…这是»), запинками («我，我…») и голыми придаточными штрафуются.
-4. **Оценка кандидатов** (`candidates.py`): длина 2–8 с, уверенность ASR, паузы вокруг (чистые границы),
-   частотность слов (jieba), новизна (0–3 новых слова относительно `words`), повторы в видео, дубликаты.
-5. **Отбор и обогащение** (`enrich.py`): `claude -p` (headless Claude Code, без API-ключа) выбирает 8–12 фраз,
-   исправляет только явные ошибки ASR, даёт пиньинь, переводы ru/en, короткие заметки, ключевые слова, ситуации для
-   карточек «как сказать», конструкции и контекст для разговора. Если CLI недоступен — эвристический отбор,
-   модуль помечается `draft` (нужна проверка агентом).
-6. **Проверка границ** (`asr.refine_items`): каждый клип распознаётся повторно; сравнение по слогам (без тонов);
-   если слог обрезан — граница расширяется, если «залез» соседний слог — сужается. При похожести < 0.5 —
-   перепроверка в контексте ±1.5 с (защита от галлюцинаций Whisper на коротких клипах); если и там не
-   слышно — клип выбрасывается (если остаётся ≥ N−3). Если Claude вернул `trim_to`, клип сначала
-   обрезается по таймингам слов до этой части.
-7. **Сборка** (`build.py`): выражения (дедупликация по иероглифам), клипы mp3 (loudnorm, fade), кадры jpg, слова,
-   модуль.
-8. **Anki** (`anki.py`): заметка «CNL Expression» (карточки Listening и, при наличии ситуации, Situation),
-   колода `Chinese CI`, теги `cnl::mod::…`, `cnl::topic::…`, `cnl::src::…`. Новые карточки добавляются
-   **приостановленными** и активируются, когда пользователь начинает модуль — так модули, подготовленные заранее,
-   не появляются в Anki раньше видео.
+1. **Download** (yt-dlp, 480p into the local cache) or a local file. The author's subtitles (`zh*`) are used as a
+   reference.
+2. **Transcription:** faster-whisper `large-v3` on CUDA (float16, VAD, word timestamps) → `data/transcripts`.
+   Attached `.srt/.vtt` provide timings; `.txt` is a reference text for correcting ASR errors.
+3. **Segmentation:** sentences by punctuation and pauses + clauses by commas. A pause boundary is allowed only
+   between jieba words and not after function words (在/把/的…): slow speakers pause inside words (卫…生间).
+   Candidates with a dangling tail ("…，我", "…这是"), stutters ("我，我…") and bare subordinate clauses are
+   penalised.
+4. **Candidate scoring** (`candidates.py`): length 2–8 s, ASR confidence, pauses around (clean boundaries), word
+   frequency (jieba), novelty (0–3 new words relative to `words`), repetition in the video, duplicates.
+5. **Selection and enrichment** (`enrich.py`): `claude -p` (headless Claude Code, no API key) picks 8–12 phrases,
+   fixes only obvious ASR errors, adds pinyin, ru/en translations, short notes, key words, situations for "how do
+   you say it" cards, constructions and conversation context. If the CLI is unavailable — heuristic selection,
+   the module is marked `draft` (needs agent review).
+6. **Boundary check** (`asr.refine_items`): every clip is recognised again and compared by syllables (toneless);
+   a cut syllable widens the boundary, a neighbour's syllable that crept in narrows it. Similarity < 0.5 →
+   re-check with ±1.5 s of context (guards against Whisper hallucinations on short clips); if still not heard,
+   the clip is dropped (if ≥ N−3 remain). If Claude returned `trim_to`, the clip is first trimmed to that part
+   by word timings. Finally `media.snap_to_speech` aligns the ends to the loudness envelope.
+7. **Build** (`build.py`): expressions (deduplicated by characters), mp3 clips (loudnorm, fade, 0.3 s silent
+   tail), jpg frames, words, module.
+8. **Anki** (`anki.py`): note type "CNL Expression" (Listening card and, if there is a situation, a Situation
+   card), deck `Chinese CI`, tags `cnl::mod::…`, `cnl::topic::…`, `cnl::src::…`. New cards are added
+   **suspended** and activated when the user starts the module, so modules prepared in advance don't show up in
+   Anki before the video. Media file names carry a content fingerprint (`cnl_<uid>_<md5[:6]>.mp3`).
 
-## Как агенту готовить материал
+## How the agent prepares material
 
-1. Проверить очередь: `cn status`. Держать готовыми **2–4 непройденных модуля** (≈ 1–2 недели вперёд).
-2. `cn prepare --next 2` (≈ 3–5 мин на видео; GPU).
-3. Просмотреть результат:
-   - `cn check` — ошибки исправить обязательно, предупреждения оценить;
-   - в `selection.json` проверить: фразы законченные, перевод естественный, пиньинь с правильными полифонами,
-     нет почти-дубликатов, 3–5 ситуаций для «как сказать», 4–6 фраз для shadowing;
-   - строки `[verify] … <-- check` в логе: текст может не совпадать с аудио → убрать фразу или поправить текст.
-4. Правки: отредактировать `selection.json` (можно заменить фразу кандидатом из `candidates.json`, сохранив его
+1. Check the queue: `cn status`. Keep **2–4 unstarted modules** ready (≈ 1–2 weeks ahead).
+2. `cn prepare --next 2` (≈ 3–5 min per video on a GPU).
+3. Review the result:
+   - `cn check` — errors must be fixed, warnings assessed;
+   - in `selection.json` check: phrases are complete, translations natural, pinyin with correct polyphones,
+     no near-duplicates, 3–5 situations for "how do you say it", 4–6 phrases for shadowing;
+   - `[verify] … <-- check` lines in the log: the text may not match the audio → drop the phrase or fix the text.
+4. Edits: edit `selection.json` (a phrase may be replaced by a candidate from `candidates.json`, keeping its
    `start/end/clip_start/clip_end`) → `cn build <video_id>` → `cn check`.
-5. Если модуль был `draft` и всё исправлено — в `selection.json` поставить `"needs_review": false` и пересобрать.
-6. `cn anki sync` (если Anki запущен) → `cn status --write`.
+5. If the module was `draft` and everything is fixed — set `"needs_review": false` in `selection.json` and rebuild.
+6. `cn anki sync` (if Anki is running) → `cn status --write`.
 
-### Правила отбора фраз
+### Phrase selection rules
 
-- Предпочтение: полезные в жизни фразы, которые можно сказать о себе; вопросы и ответы; конструкции
-  (我想…, …了, 在…, 有没有…, 太…了); высокочастотные глаголы и существительные.
-- Избегать: обрывков, перечислений, имён, фраз, понятных только с картинкой (если нет хорошей ситуации), фраз
-  длиннее ~20 иероглифов, дубликатов уже изученного (`expressions`).
-- Новых слов в фразе — 0–3. Уже известные слова — из `words` (импорт из `learning.docx` + прошлые модули).
+- Prefer: phrases useful in real life that one can say about oneself; questions and answers; constructions
+  (我想…, …了, 在…, 有没有…, 太…了); high-frequency verbs and nouns.
+- Avoid: fragments, lists, names, phrases that only make sense with the picture (unless there is a good
+  situation), phrases longer than ~20 characters, duplicates of what is already learned (`expressions`).
+- 0–3 new words per phrase. Known words come from `words` (imported from the learner's notes + past modules).
 
-## Ведение библиотеки и подбор новых источников
+## Running the library and finding new sources
 
-Стартовый источник: **Zhangkai Chinese**, серия Level 1 (EP01–EP14 + EP01 PLUS), авто-очередь по фильтру.
-Порядок изучения = `videos.sort_key` (уровень × 1000 + эпизод).
+Starter source: **Zhangkai Chinese**, Level 1 series (EP01–EP14 + EP01 PLUS), auto-queued by a filter.
+Study order = `videos.sort_key` (level × 1000 + episode).
 
-Подбирать новые источники, когда в очереди осталось < 4 видео. Критерии:
-- comprehensible input: говорят медленно и просто, смысл понятен из визуального контекста;
-- естественная речь носителей путунхуа, хороший звук;
-- повседневные темы (еда, дом, покупки, транспорт, работа, время, погода, хобби);
-- постепенное усложнение: Level 1 → Level 2 того же автора → другие CI-каналы того же уровня;
-- не брать видео только потому, что они на китайском; не брать песни, лекции о грамматике на английском,
-  длинные подкасты без визуального ряда (для beginner).
+Look for new sources when fewer than 4 videos remain in the queue. Criteria:
+- comprehensible input: slow, simple speech, meaning clear from the visual context;
+- natural native Putonghua, good sound;
+- everyday topics (food, home, shopping, transport, work, time, weather, hobbies);
+- gradual progression: Level 1 → Level 2 of the same author → other CI channels of the same level;
+- don't take videos just because they are in Chinese; no songs, grammar lectures in English, long podcasts
+  without visuals (for a beginner).
 
-Добавление: `cn add-channel <url> --filter "<regex серии>"` или `cn add-video <url> --order <sort_key>`.
-Неподходящие видео: статус `skipped` (кнопка в библиотеке). Записать решение в «Журнал решений» ниже.
+Adding: `cn add-channel <url> --filter "<series regex>"` or `cn add-video <url> --order <sort_key>`.
+Unsuitable videos: status `skipped` (button in the library). Record the decision in the decision log below.
 
-## Обучение: модель данных
+## Learning: data model
 
-- **Модуль** (`modules`) ↔ одно видео (или несколько, `module_videos`).
-- **Попытки** (`attempts`): режим `first | second | third | review`, шаги (`attempt_steps`: watch, listen, shadow,
-  anki, speak; время в секундах), самооценка (`unclear | partial | mostly | comfortable`), отметки «понял на слух»
-  по каждому клипу (`clip_checks`).
-- **Статус выражения:** `new` (не изучалось) → `introduced` (модуль начат) → `learning` (есть повторения в Anki)
-  → `familiar` (интервал Anki ≥ 21 дня). Выученным не считается только из-за созданной карточки.
-- **Рекомендации** (`study.recommend`): продолжить начатое → повторить, если «почти непонятно» → разговор, если
-  положено (2 сессии/неделю, после закрепления) → повторить «частично понятно» → новый модуль → третий проход
-  через ≥ 4 дня после «в основном понятно» → подготовить материал.
-- **Разговорная практика** (`prompts.py`): self-contained prompt из модулей, которые пользователь закрепил;
-  разделяет «уверенно понимаю» (отмечено «понял» или есть повторения в Anki) и «только познакомился»;
-  учитывает «что повторить» из прошлой сессии.
+- **Module** (`modules`) ↔ one video (or several, `module_videos`).
+- **Attempts** (`attempts`): mode `first | second | third | review`, steps (`attempt_steps`: watch, listen, shadow,
+  anki, speak; time in seconds), self-rating (`unclear | partial | mostly | comfortable`), "understood by ear"
+  marks per clip (`clip_checks`).
+- **Expression status:** `new` (not studied) → `introduced` (module started) → `learning` (has Anki reviews)
+  → `familiar` (Anki interval ≥ 21 days). A card existing doesn't make an expression learned.
+- **Recommendations** (`study.recommend`): continue what was started → repeat if "almost nothing understood" →
+  conversation when due (2 sessions/week, after consolidation) → repeat "partly understood" → new module →
+  third pass ≥ 4 days after "mostly understood" → prepare material.
+- **Conversation practice** (`prompts.py`): a self-contained prompt from modules the user has consolidated;
+  separates "understand confidently" (marked "understood" or has Anki reviews) from "only just met"; includes
+  "what to review" from the previous session. Language follows the UI language; the learner's native language
+  comes from `[learner] native_language`.
 
-## Типичные проблемы
+## Common problems
 
-- **YouTube: «Sign in to confirm you're not a bot»** — нужен `cookies.txt` (см. README). Агент не должен обходить
-  проверку другими способами; попросить пользователя экспортировать cookies или скачать видео самостоятельно
+- **YouTube: "Sign in to confirm you're not a bot"** — a `cookies.txt` is needed (see README). The agent must not
+  bypass the check by other means; ask the user to export cookies or download the video themselves
   (`cn add-local`).
-- **Anki не запущен** — pipeline не падает; карточки досинхронизируются `cn anki sync`.
-- **CUDA** — DLL берутся из pip-пакетов `nvidia-cublas-cu12`/`nvidia-cudnn-cu12` (`asr._cuda_dll_setup`).
-  Без GPU Whisper работает на CPU (медленно).
-- **PyAV в faster-whisper** несовместим с текущей версией — аудио декодируется через ffmpeg (`media.decode_16k`).
+- **Anki not running** — the pipeline doesn't fail; cards are synced later with `cn anki sync`.
+- **A modal Anki dialog** (e.g. the first AnkiWeb sync) blocks AnkiConnect → timeouts; ask the user to close it.
+- **CUDA** — DLLs come from the pip packages `nvidia-cublas-cu12`/`nvidia-cudnn-cu12` (`asr._cuda_dll_setup`).
+  Without a GPU Whisper runs on CPU (slowly).
+- **PyAV in faster-whisper** is incompatible with the current version — audio is decoded via ffmpeg
+  (`media.decode_16k`).
 
-## Журнал решений
+## Decision log
 
-- 2026-12-19: стек — FastAPI + Jinja2 + vanilla JS, SQLite (journal_mode=DELETE: БД в Google Drive), venv и кэш
-  вне Drive. Одна колода `Chinese CI`, одна модель заметки с двумя типами карточек. Обогащение через `claude -p`.
-- 2026-12-19: перевод на карточках — ru основной, en второстепенный (`config.toml`).
-- 2026-12-19: в словарь импортировано 484 слова из `learning.docx` (заметки пользователя, HSK 1–2).
-- 2026-12-19: первые реальные модули (Zhangkai EP01, EP01 PLUS). Первый отбор дал обрывки из-за пауз внутри
-  слов → сегментация по границам слов jieba, штраф за фрагменты, строгие правила в промпте; повторный отбор.
-- 2026-12-20: подготовлена вся серия Level 1 (EP02–EP14, модули 3–15). Добавлено: `trim_to` — Claude может
-  обрезать кандидата до законченной части (склейки без паузы «我来擦镜子这是窗户»), клип пересчитывается по
-  таймингам слов; при сходстве < 0.5 клип перепроверяется в контексте ±1.5 с (Whisper галлюцинирует
-  «请不吝点赞…» на коротких клипах); числа сравниваются как числа (11 → 十一). Слабые модули EP03–06, 12, 14
-  переотобраны.
-- 2026-12-20: пользователь заметил обрыв последнего слога. Причина: Whisper ставит конец последнего слова на
-  0.15–0.3 с раньше затухания. Решение — `media.snap_to_speech` по огибающей громкости: хвост до реальной тишины
-  (≤ 0.45 с), начало — к реальному началу голоса (Whisper также ставит начало первого слова в тишину на
-  0.5–0.7 с раньше и «слышит» там фантомные слова). Распознавание при проверке начала клипа ненадёжно —
-  громкость приоритетнее. Все модули перерезаны (`cn verify`), Anki обновлён без сброса истории.
-- 2026-12-20: в Anki конец фраз всё ещё обрывался. Плееры (Android, Bluetooth) теряют последние доли секунды
-  короткого MP3, а телефон не перекачивал файл с прежним именем. Решение: в конец клипа 0.3 с тишины
-  (`apad`), имя медиа в Anki с отпечатком содержимого (`cnl_<uid>_<md5[:6]>.mp3`), старый файл удаляется
-  при замене. Неиспользуемые `cnl_*` медиа удалены.
+- Stack: FastAPI + Jinja2 + vanilla JS, SQLite (journal_mode=DELETE so the DB can live in a synced folder such as
+  Google Drive), venv and caches outside the project. One deck `Chinese CI`, one note type with two card types.
+  Enrichment via `claude -p`.
+- Card translations: primary and secondary language configurable (`[content] translation_primary/secondary`).
+- First real modules showed fragments caused by pauses inside words → segmentation on jieba word boundaries,
+  fragment penalties, strict prompt rules, re-selection.
+- `trim_to`: Claude may trim a candidate to its complete part (sentences glued without a pause, e.g.
+  "我来擦镜子这是窗户"); the clip is recomputed from word timings. With similarity < 0.5 a clip is re-checked
+  with ±1.5 s of context (Whisper hallucinates "请不吝点赞…" on short clips). Numbers are compared as numbers
+  (11 → 十一).
+- Cut-off last syllables: Whisper puts the end of the last word 0.15–0.3 s before the sound fades, and the start
+  of the first word 0.5–0.7 s too early (sometimes "hearing" phantom words in the silence). Fix:
+  `media.snap_to_speech` aligns both ends to the loudness envelope; recognition is unreliable for the clip start,
+  loudness takes priority.
+- Endings still cut in Anki: players (Android, Bluetooth) drop the last fraction of a second of a short MP3, and
+  phones didn't re-download a changed file with the same name. Fix: 0.3 s of silence at the end of each clip
+  (`apad`), Anki media names with a content fingerprint, the old file deleted on replacement.
+- Bilingual dashboard (RU/EN switch); repository and docs in English, personal settings in git-ignored
+  `config.local.toml` / `CLAUDE.local.md`.
