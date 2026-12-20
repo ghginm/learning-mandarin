@@ -155,7 +155,10 @@ Unsuitable videos: status `skipped` (button in the library). Record the decision
 - **Conversation practice** (`prompts.py`): a self-contained prompt from modules the user has consolidated;
   separates "understand confidently" (marked "understood" or has Anki reviews) from "only just met"; includes
   "what to review" from the previous session. Language follows the UI language; the learner's native language
-  comes from `[learner] native_language`.
+  comes from `[learner] native_language`. Three stages by the number of expressions met (`prompts.stage`,
+  `STAGE_LIMITS = (40, 100)`): 1 — guided phrase drill in the native language, Chinese only from the list
+  (a beginner can't follow free Chinese); 2 — simple Chinese on known material, each sentence translated until
+  the learner copes; 3 — free conversation in Chinese with hints.
 
 ## Common problems
 

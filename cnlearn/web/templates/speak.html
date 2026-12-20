@@ -12,7 +12,13 @@
 <div class="card speak-card">
   <p class="eyebrow">{{ cfg.learner.conversation_minutes }} {{ T("минут", "minutes") }} · {{ cfg.learner.level|capitalize }}</p>
   <h2>{{ p.topic }}</h2>
+  {% if p.stage == 1 %}
+  <p><b>{{ T("Режим: тренировка фраз.", "Mode: phrase drill.") }}</b> {{ T("Пока вы знаете немного фраз, ChatGPT говорит с вами на вашем языке, а по-китайски — только фразы из ваших модулей: произносит, объясняет, просит повторить и даёт ситуации, где их нужно сказать. Свободный разговор на китайском включится сам, когда фраз станет больше (≈ 40).", "While you know only a few phrases, ChatGPT talks to you in your language and uses Chinese only for the phrases from your modules: it says them, explains them, asks you to repeat and gives situations where you need to say them. Free conversation in Chinese turns on by itself once you know more phrases (≈ 40).") }}</p>
+  {% elif p.stage == 2 %}
+  <p><b>{{ T("Режим: простой диалог с переводом.", "Mode: simple dialogue with translation.") }}</b> {{ T("ChatGPT говорит по-китайски только на знакомом материале и сразу переводит каждую фразу, пока вы не начнёте понимать без перевода. Цель:", "ChatGPT speaks Chinese using only familiar material and translates each sentence right away until you understand without it. Goal:") }} {{ p.goal }}.</p>
+  {% else %}
   <p><b>{{ T("Цель:", "Goal:") }}</b> {{ p.goal }}.</p>
+  {% endif %}
   <p class="muted small">{{ T("Контекст собран из модулей:", "Context built from the modules:") }} {{ p.module_titles|join(', ') }} — {{ p.n_confident }} {{ T("выражений вы уже понимаете уверенно,", "expressions you already understand confidently,") }} {{ p.n_introduced }} {{ T("только знакомы. Также учтены ранее изученные выражения и прошлый фидбек.", "only introduced. Earlier expressions and past feedback are included too.") }}</p>
   <div class="btn-row">
     <button class="btn primary big" id="copy-prompt">{{ T("Скопировать контекст", "Copy the context") }}</button>
@@ -21,7 +27,11 @@
   <ol class="howto small">
     <li>{{ T("Скопируйте контекст и вставьте его в новый чат ChatGPT.", "Copy the context and paste it into a new ChatGPT chat.") }}</li>
     <li>{{ T("Включите голосовой режим (Voice). Удобно на телефоне: тот же чат откроется в приложении ChatGPT.", "Turn on voice mode. Handy on the phone: the same chat opens in the ChatGPT app.") }}</li>
+    {% if p.stage == 1 %}
+    <li>{{ T("Повторяйте фразы вслух за ChatGPT и отвечайте ими на его вопросы. Можно попросить: «ещё раз», «медленнее».", "Repeat the phrases out loud after ChatGPT and answer its questions with them. You can ask: \"again\", \"slower\".") }}</li>
+    {% else %}
     <li>{{ T("Отвечайте вслух, короткими фразами. Не понимаете — попросите сказать проще: «请再说一遍» / «慢一点».", "Answer out loud in short phrases. If you don't understand, ask for it simpler: «请再说一遍» / «慢一点».") }}</li>
+    {% endif %}
     <li>{{ T("В конце скопируйте обратную связь ChatGPT сюда и отметьте сессию.", "At the end, paste ChatGPT's feedback here and mark the session.") }}</li>
   </ol>
   <details><summary class="small">{{ T("Показать контекст", "Show the context") }}</summary><pre id="prompt-text" class="prompt">{{ p.prompt }}</pre></details>
@@ -38,7 +48,7 @@
       <label class="rating"><input type="radio" name="self_rating" value="good"><span>{{ T("Легко и уверенно", "Easy and confident") }}</span></label>
     </div>
     <textarea name="feedback" rows="4" placeholder="{{ T('Вставьте обратную связь от ChatGPT (необязательно)', 'Paste the feedback from ChatGPT (optional)') }}"></textarea>
-    <input name="review_items" placeholder="{{ T('Что повторить в следующий раз (например: 我想喝…, 早上几点起床)', 'What to practise next time (e.g. 我想喝…, 早上几点起床)') }}">
+    <input name="review_items" placeholder="{{ T('Что повторить в следующий раз (можно оставить пустым — фразы возьмутся из фидбека)', 'What to practise next time (can be left empty — phrases are taken from the feedback)') }}">
     <button class="btn primary">{{ T("Отметить выполненной", "Mark as done") }}</button>
   </form>
 </div>

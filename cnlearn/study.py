@@ -117,10 +117,12 @@ INSTRUCTIONS = {
                      "The module's cards are in the \"{deck}\" deck. Do today's review in Anki on your PC or "
                      "phone: first hear the phrase, say out loud what you understood, then reveal the answer. "
                      "No need to learn everything at once: Anki spaces the reviews for you."),
-    ("speak", None): ("10 минут разговора с ChatGPT Voice на тему модуля. Скопируйте готовый контекст, вставьте его "
-                      "в ChatGPT и включите голосовой режим.",
-                      "A 10-minute conversation with ChatGPT Voice on the module's topic. Copy the prepared context, "
-                      "paste it into ChatGPT and switch on voice mode."),
+    ("speak", None): ("10 минут голосовой практики с ChatGPT Voice на фразах модуля. Скопируйте готовый контекст, "
+                      "вставьте его в ChatGPT и включите голосовой режим. Для новичка это тренировка фраз на вашем "
+                      "языке, а не свободный разговор на китайском: сложность растёт вместе с числом изученных фраз.",
+                      "10 minutes of voice practice with ChatGPT Voice on the module's phrases. Copy the prepared "
+                      "context, paste it into ChatGPT and switch on voice mode. For a beginner it is a phrase drill in "
+                      "your language, not a free conversation in Chinese: it gets harder as you learn more phrases."),
 }
 
 
