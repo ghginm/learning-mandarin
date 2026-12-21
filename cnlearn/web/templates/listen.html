@@ -1,0 +1,59 @@
+{% extends "base.html" %}
+{% block content %}
+<h1>{{ T("Фоновое аудио", "Background listening") }}</h1>
+<p class="muted">{{ T("Дополнительно, по желанию — не входит в учёт занятий. Фразы из пройденных модулей подряд, по кругу: включите и слушайте, пока рисуете, гуляете или едете. Работает, потому что смысл фраз вы уже знаете; новые фразы появятся здесь после прохождения модуля.", "Optional extra — not counted as study. Phrases from finished modules on a loop: put it on while drawing, walking or commuting. It works because you already know what the phrases mean; new phrases appear here once you finish a module.") }}</p>
+
+{% if not t %}
+<div class="card">
+  <p>{{ T("Здесь пока пусто: аудио появится после первого пройденного модуля.", "Nothing here yet: the audio appears after your first finished module.") }}</p>
+  <a class="btn" href="/">{{ T("На главную", "Home") }}</a>
+</div>
+{% else %}
+<div class="card listen-card">
+  <div class="seg" role="group">
+    <a href="/listen?mode=zh-en-zh" class="{{ 'on' if mode == 'zh-en-zh' }}">{{ T("Китайский → пауза → English → китайский", "Chinese → pause → English → Chinese") }}</a><a href="/listen?mode=zh-zh" class="{{ 'on' if mode == 'zh-zh' }}">{{ T("Только китайский ×2", "Chinese only ×2") }}</a>
+  </div>
+  <p class="muted small">{{ t.n_phrases }} {{ T("фраз", "phrases") }} · {{ t.minutes }} {{ T("мин, затем по кругу", "min, then loops") }} ·
+    {% if mode == 'zh-en-zh' %}{{ T("в паузе попробуйте вспомнить смысл до подсказки", "use the pause to recall the meaning before the hint") }}{% else %}{{ T("в паузе вспомните смысл или повторите вслух", "use the pause to recall the meaning or repeat out loud") }}{% endif %}</p>
+  <audio id="bg-audio" controls loop preload="auto" src="/listen/{{ mode }}.mp3?k={{ t.key }}"></audio>
+  <div id="bg-now" class="bg-now" aria-live="polite">
+    <div class="hanzi" id="bg-hanzi">&nbsp;</div>
+    <div class="pinyin" id="bg-pinyin"></div>
+    <div class="muted" id="bg-meaning"></div>
+  </div>
+  <div class="btn-row">
+    <a class="btn" href="/listen/{{ mode }}.mp3?k={{ t.key }}" download="chinese-background-{{ mode }}.mp3">{{ T("Скачать MP3 (на телефон)", "Download MP3 (for the phone)") }}</a>
+  </div>
+</div>
+
+<details class="card">
+  <summary class="small">{{ T("Фразы в треке", "Phrases in the track") }}</summary>
+  <ol class="small bg-list">
+  {% for it in t["items"] %}
+    <li data-t="{{ it.t0 }}"><a href="#" class="bg-seek">{{ it.hanzi }}</a> <span class="muted">{{ it.pinyin }} — {{ it.meaning_en if lang() == 'en' else (it.meaning_ru or it.meaning_en) }}</span></li>
+  {% endfor %}
+  </ol>
+</details>
+<script>
+(() => {
+  const items = {{ t["items"]|tojson }};
+  const EN = document.documentElement.lang === 'en';
+  const a = document.getElementById('bg-audio');
+  const H = document.getElementById('bg-hanzi'), P = document.getElementById('bg-pinyin'), M = document.getElementById('bg-meaning');
+  let cur = -1;
+  a.addEventListener('timeupdate', () => {
+    const t = a.currentTime;
+    const i = items.findIndex(x => t >= x.t0 && t < x.t1);
+    if (i === cur || i < 0) return;
+    cur = i;
+    const x = items[i];
+    H.textContent = x.hanzi; P.textContent = x.pinyin || '';
+    M.textContent = EN ? (x.meaning_en || '') : (x.meaning_ru || x.meaning_en || '');
+  });
+  document.querySelectorAll('.bg-seek').forEach(el => el.addEventListener('click', e => {
+    e.preventDefault(); a.currentTime = parseFloat(el.closest('li').dataset.t); a.play();
+  }));
+})();
+</script>
+{% endif %}
+{% endblock %}

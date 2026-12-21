@@ -13,7 +13,7 @@ from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, Redirect
 from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
 
-from .. import anki, config, db, i18n, prompts, study
+from .. import anki, config, db, i18n, listen, prompts, study
 from ..i18n import tr
 
 HERE = Path(__file__).parent
@@ -280,6 +280,24 @@ def speak_complete(conv_id: int, minutes: int = Form(10), self_rating: str = For
 
 
 # ----------------------------------------------------------- library ---
+
+# ------------------------------------------------- background listening ---
+
+@app.get("/listen", response_class=HTMLResponse)
+def listen_page(request: Request, mode: str = "zh-en-zh"):
+    mode = mode if mode in listen.MODES else listen.MODES[0]
+    t = listen.track(db.connect(), mode)
+    return render(request, "listen.html", mode=mode, t=t)
+
+
+@app.get("/listen/{mode}.mp3")
+def listen_audio(mode: str):
+    t = listen.track(db.connect(), mode)
+    if not t:
+        raise HTTPException(404)
+    return FileResponse(t["mp3"], media_type="audio/mpeg", filename=f"chinese-background-{t['mode']}.mp3",
+                        content_disposition_type="inline", headers={"Cache-Control": "no-cache"})
+
 
 @app.get("/library", response_class=HTMLResponse)
 def library(request: Request):

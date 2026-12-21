@@ -196,3 +196,29 @@ a.row:hover { text-decoration: none; border-color: #cfc6b8; }
 .speak-card .eyebrow { margin-top: 0; }
 .howto { padding-left: 20px; color: #44484e; }
 .prompt { white-space: pre-wrap; background: #f6f1e8; border-radius: 10px; padding: 14px; font-size: 13.5px; font-family: inherit; }
+
+/* background listening */
+.listen-card audio { width: 100%; margin: 10px 0 4px; }
+.seg { display: inline-flex; border: 1px solid var(--line, #ddd); border-radius: 8px; overflow: hidden; margin-bottom: 8px; flex-wrap: wrap; }
+.seg a { padding: 6px 12px; text-decoration: none; color: inherit; font-size: 14px; }
+.seg a.on { background: var(--ink); color: #fff; }
+.seg a + a { border-left: 1px solid var(--line); }
+.bg-now { text-align: center; padding: 14px 0 6px; min-height: 96px; }
+.bg-now .hanzi { font-size: 34px; font-family: var(--zh); }
+.bg-now .pinyin { color: var(--red); font-size: 18px; margin: 2px 0; }
+.bg-list li { margin: 3px 0; }
+
+/* weekly goal: extra time beyond the goal */
+:root { --gold: #c8961e; --gold-soft: #f7ecd0; }
+.goal-bar { position: relative; display: flex; overflow: visible; }
+.goal-bar span { border-radius: 0; }
+.goal-bar span:first-child { border-radius: 10px 0 0 10px; }
+.goal-bar span:last-of-type { border-radius: 0 10px 10px 0; }
+.goal-bar span:only-of-type { border-radius: 10px; }
+.goal-bar span.extra { background: linear-gradient(90deg, var(--gold), #e2b23a); }
+.goal-mark { position: absolute; top: -4px; bottom: -4px; width: 2px; margin-left: -1px; background: var(--ink); border-radius: 2px; }
+.chip.gold { background: var(--gold-soft); color: #8a6410; border: 1px solid #ecd59a; margin-left: 6px; vertical-align: middle; }
+.gold-text { color: #9a7012; font-weight: 600; margin: 2px 0; }
+.bplot { position: relative; flex: 1; width: 100%; display: flex; align-items: flex-end; justify-content: center; }
+.bgoal { position: absolute; left: -5px; right: -5px; border-top: 2px dashed #c9c0b2; z-index: 1; pointer-events: none; }
+.bval { background: linear-gradient(to top, var(--jade) 0 var(--goal, 100%), var(--gold) var(--goal, 100%) 100%); }

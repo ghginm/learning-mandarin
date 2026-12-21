@@ -61,8 +61,14 @@
   </div>
   <div class="card">
     <h3>{{ T("Эта неделя", "This week") }}</h3>
-    <div class="bar"><span style="width: {{ week.pct }}%"></span></div>
-    <p class="stat"><b>{{ week.minutes|minutes }}</b> {{ T("из", "of") }} {{ week.target|minutes }}</p>
+    <div class="bar goal-bar{{ ' met' if week.met }}">
+      <span style="width: {{ week.bar_goal }}%"></span>{% if week.over %}<span class="extra" style="width: {{ week.bar_over }}%"></span>{% endif %}
+      {% if week.met %}<i class="goal-mark" style="left: {{ week.goal_mark }}%" title="{{ T('цель', 'goal') }}"></i>{% endif %}
+    </div>
+    <p class="stat"><b>{{ week.minutes|minutes }}</b> {{ T("из", "of") }} {{ week.target|minutes }}
+      {% if week.met %}<span class="chip gold small">{% if week.over %}+{{ week.over|minutes }} {{ T("сверх цели", "over the goal") }}{% else %}{{ T("цель выполнена", "goal met") }}{% endif %}</span>{% endif %}</p>
+    {% if week.ratio >= 1.5 %}<p class="small gold-text">{{ T("Это", "That's") }} ×{{ week.ratio }} {{ T("от недельной цели!", "your weekly goal!") }}</p>{% endif %}
+    {% if week.streak >= 2 %}<p class="small gold-text">{{ T("Цель выполнена", "Goal met") }} {{ week.streak }} {{ T("недели подряд" if week.streak < 5 else "недель подряд", "weeks in a row") }}</p>{% endif %}
     <p class="muted small">{{ T("Шагов", "Steps") }}: {{ week.steps }} · {{ T("прохождений", "passes") }}: {{ week.attempts_finished }} · {{ T("разговоров", "conversations") }}: {{ week.conversations }}</p>
   </div>
 </section>

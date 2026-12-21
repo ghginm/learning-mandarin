@@ -4,7 +4,8 @@
 
 <section class="grid3">
   <div class="card"><h3>{{ T("Всего занятий", "Total study time") }}</h3><p class="stat"><b>{{ total_minutes|minutes }}</b></p>
-    <p class="muted small">{{ T("На этой неделе:", "This week:") }} {{ week.minutes|minutes }} {{ T("из", "of") }} {{ week.target|minutes }}</p></div>
+    <p class="muted small">{{ T("На этой неделе:", "This week:") }} {{ week.minutes|minutes }} {{ T("из", "of") }} {{ week.target|minutes }}{% if week.over %} · <span class="gold-text">+{{ week.over|minutes }} {{ T("сверх цели", "over the goal") }}</span>{% endif %}</p>
+    {% if week.streak >= 2 %}<p class="small gold-text">{{ T("Цель выполнена недель подряд:", "Goal met weeks in a row:") }} {{ week.streak }}</p>{% endif %}</div>
   <div class="card"><h3>{{ T("Выражения", "Expressions") }}</h3>
     <p class="stat"><b>{{ vc.get('familiar', 0) }}</b> {{ T("уверенно", "confident") }} · <b>{{ vc.get('learning', 0) }}</b> {{ T("учу", "learning") }} · <b>{{ vc.get('introduced', 0) }}</b> {{ T("знакомо", "introduced") }}</p>
     <p class="muted small">{{ T("Подготовлено, но ещё не изучалось:", "Prepared but not studied yet:") }} {{ vc.get('new', 0) }}. {{ T("Статус берётся из Anki: «уверенно» — интервал ≥ 21 дня.", "Status comes from Anki: \"confident\" means an interval of ≥ 21 days.") }}</p></div>
@@ -13,10 +14,10 @@
 </section>
 
 <section class="card">
-  <h3>{{ T("Минуты по неделям", "Minutes per week") }}</h3>
+  <h3>{{ T("Минуты по неделям", "Minutes per week") }} <span class="muted small">· {{ T("пунктир — цель", "dashed line — goal") }} {{ week.target|minutes }}{{ T(", золотым — сверх цели", ", gold — over the goal") }}</span></h3>
   <div class="bars">
     {% for h in hist %}
-    <div class="bcol"><div class="bval" style="height: {{ (100 * h.minutes / hist_max)|round|int }}%" title="{{ h.minutes }} {{ T('мин', 'min') }}"></div><span>{{ h.label }}</span><b class="small">{{ h.minutes }}</b></div>
+    <div class="bcol{{ ' met' if h.met }}"><div class="bplot"><i class="bgoal" style="bottom: {{ (100 * week.target / hist_max)|round|int }}%"></i><div class="bval" style="height: {{ (100 * h.minutes / hist_max)|round|int }}%; --goal: {{ h.goal_frac }}%" title="{{ h.minutes }} {{ T('мин', 'min') }}"></div></div><span>{{ h.label }}</span><b class="small">{{ h.minutes }}</b></div>
     {% endfor %}
   </div>
 </section>

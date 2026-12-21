@@ -1,0 +1,138 @@
+"""Background listening track: one MP3 of phrases from finished modules, for passive review (drawing, commuting).
+
+Optional extra, not part of the study workflow: nothing here writes attempts or progress.
+
+Per phrase:  zh-en-zh: original clip → pause → English translation (Windows voice) → clip again → pause
+             zh-zh:    original clip → pause → clip again → pause
+The Chinese is always the original speech from the video; only the English hint is synthetic (offline SAPI voice).
+Phrases already "familiar" in Anki appear less often. The track is rebuilt only when its inputs change.
+"""
+from __future__ import annotations
+
+import hashlib
+import json
+import random
+import subprocess
+import tempfile
+from pathlib import Path
+
+from . import config, db, media
+
+SR = 24000
+MODES = ("zh-en-zh", "zh-zh")
+OUT = config.DATA / "listen"
+TTS_CACHE = config.CACHE / "tts"
+PAUSE_RECALL = 2.0   # time to recall the meaning before the hint
+PAUSE_INNER = 0.5
+PAUSE_AFTER = 2.0
+
+
+def items(con) -> list[dict]:
+    """Expressions of modules with at least one finished pass (each expression once, its introducing clip)."""
+    rows = db.rows(con, """
+        SELECT e.id, e.hanzi, e.pinyin, e.meaning_en, e.meaning_ru, e.status, c.audio_path, m.title module
+        FROM module_items mi
+        JOIN modules m ON m.id = mi.module_id
+        JOIN expressions e ON e.id = mi.expression_id
+        JOIN clips c ON c.id = mi.clip_id
+        WHERE mi.module_id IN (SELECT module_id FROM attempts WHERE finished_at IS NOT NULL)
+          AND c.audio_path IS NOT NULL
+        ORDER BY m.seq, mi.position""")
+    seen, out = set(), []
+    for r in rows:
+        if r["id"] in seen or not (config.DATA / r["audio_path"]).exists():
+            continue
+        seen.add(r["id"])
+        out.append(r)
+    return out
+
+
+def _pcm(path: Path) -> bytes:
+    p = subprocess.run([media.ffmpeg(), "-v", "error", "-nostdin", "-i", str(path), "-ac", "1", "-ar", str(SR),
+                        "-f", "s16le", "-"], capture_output=True, check=True)
+    return p.stdout
+
+
+def _silence(sec: float) -> bytes:
+    return b"\x00\x00" * int(SR * sec)
+
+
+def _tts(texts: list[str]) -> dict[str, Path]:
+    """English speech via the built-in Windows voice (offline). Cached by text."""
+    TTS_CACHE.mkdir(parents=True, exist_ok=True)
+    paths = {t: TTS_CACHE / (hashlib.md5(t.encode()).hexdigest()[:16] + ".wav") for t in texts}
+    todo = [t for t, p in paths.items() if not p.exists()]
+    if todo:
+        with tempfile.TemporaryDirectory() as d:
+            spec = Path(d) / "tts.json"
+            spec.write_text(json.dumps([{"text": t, "path": str(paths[t])} for t in todo], ensure_ascii=False),
+                            encoding="utf-8")
+            script = (
+                "Add-Type -AssemblyName System.Speech;"
+                "$s = New-Object System.Speech.Synthesis.SpeechSynthesizer;"
+                "try { $s.SelectVoiceByHints('Female', 'Adult', 0, [Globalization.CultureInfo]'en-US') } catch {};"
+                "$s.Rate = -1;"
+                f"$items = Get-Content -Raw -Encoding UTF8 '{spec}' | ConvertFrom-Json;"
+                "foreach ($i in $items) { $s.SetOutputToWaveFile($i.path); $s.Speak($i.text) };"
+                "$s.SetOutputToNull()")
+            subprocess.run(["powershell", "-NoProfile", "-NonInteractive", "-Command", script],
+                           capture_output=True, check=True, timeout=600)
+    return {t: p for t, p in paths.items() if p.exists()}
+
+
+def _clean_meaning(text: str) -> str:
+    return (text or "").split(" / ")[0].strip()
+
+
+def _key(its: list[dict], mode: str) -> str:
+    h = hashlib.sha1(mode.encode())
+    for it in its:
+        p = config.DATA / it["audio_path"]
+        h.update(f"{it['id']}:{it['status']}:{it['meaning_en']}:{p.stat().st_size}:{int(p.stat().st_mtime)}".encode())
+    return h.hexdigest()[:12]
+
+
+def track(con, mode: str = "zh-en-zh", rebuild: bool = False) -> dict | None:
+    """Build (if needed) and describe the background track: {"mp3": Path, "items": [...with t0/t1], "minutes"}."""
+    mode = mode if mode in MODES else MODES[0]
+    its = items(con)
+    if not its:
+        return None
+    OUT.mkdir(parents=True, exist_ok=True)
+    key = _key(its, mode)
+    mp3, meta = OUT / f"background_{mode}.mp3", OUT / f"background_{mode}.json"
+    if not rebuild and mp3.exists() and meta.exists():
+        m = json.loads(meta.read_text(encoding="utf-8"))
+        if m.get("key") == key:
+            return {**m, "mp3": mp3}
+
+    rnd = random.Random(key)
+    # familiar phrases (Anki interval ≥ 21 days) come up less often; the rest every time
+    order = [it for it in its if it["status"] != "familiar" or rnd.random() < 0.4]
+    rnd.shuffle(order)
+    hints = _tts([_clean_meaning(it["meaning_en"]) for it in order if it["meaning_en"]]) if mode == "zh-en-zh" else {}
+
+    pcm, listing = bytearray(), []
+    for it in order:
+        t0 = len(pcm) / 2 / SR
+        clip = _pcm(config.DATA / it["audio_path"])
+        pcm += clip + _silence(PAUSE_RECALL)
+        hint = hints.get(_clean_meaning(it["meaning_en"]))
+        if hint:
+            pcm += _pcm(hint) + _silence(PAUSE_INNER)
+        pcm += clip + _silence(PAUSE_AFTER)
+        listing.append({"t0": round(t0, 2), "t1": round(len(pcm) / 2 / SR, 2), "hanzi": it["hanzi"],
+                        "pinyin": it["pinyin"], "meaning_en": it["meaning_en"], "meaning_ru": it["meaning_ru"]})
+
+    with tempfile.TemporaryDirectory() as d:
+        raw = Path(d) / "track.pcm"
+        raw.write_bytes(bytes(pcm))
+        tmp = mp3.with_suffix(".tmp.mp3")
+        subprocess.run([media.ffmpeg(), "-v", "error", "-nostdin", "-y", "-f", "s16le", "-ar", str(SR), "-ac", "1",
+                        "-i", str(raw), "-codec:a", "libmp3lame", "-b:a", "64k", str(tmp)], check=True,
+                       capture_output=True)
+        tmp.replace(mp3)
+    m = {"key": key, "mode": mode, "items": listing, "minutes": round(len(pcm) / 2 / SR / 60, 1),
+         "n_phrases": len(listing)}
+    meta.write_text(json.dumps(m, ensure_ascii=False), encoding="utf-8")
+    return {**m, "mp3": mp3}

@@ -44,6 +44,7 @@ organisation.
 | `data/transcripts/<video>.json` | recognised speech (Whisper cache, with word timestamps) |
 | `data/prepared/<video>/candidates.json` | phrase candidates with scores |
 | `data/prepared/<video>/selection.json` | **source of truth for a module** (editable → `cn build`) |
+| `data/listen/` | background listening tracks (`listen.py`, rebuilt automatically when inputs change) |
 | `data/backups/` | daily and pre-prepare DB backups (last 30) |
 | `%LOCALAPPDATA%\cnlearn\` | venv, downloaded videos, Whisper models, job logs (outside the project on purpose) |
 | `STATUS.md` | project state snapshot (`cn status --write`, git-ignored) |
@@ -159,6 +160,11 @@ Unsuitable videos: status `skipped` (button in the library). Record the decision
   `STAGE_LIMITS = (40, 100)`): 1 — guided phrase drill in the native language, Chinese only from the list
   (a beginner can't follow free Chinese); 2 — simple Chinese on known material, each sentence translated until
   the learner copes; 3 — free conversation in Chinese with hints.
+
+- **Background listening** (`listen.py`, page `/listen`): optional extra, not part of the workflow and not
+  recorded anywhere. One looping MP3 of the phrases of finished modules: original clip → 2 s pause → English
+  translation (offline Windows SAPI voice — the only synthetic speech, and never Chinese) → clip again; or
+  Chinese only ×2. Familiar expressions appear less often. Cached by a key of its inputs.
 
 ## Common problems
 

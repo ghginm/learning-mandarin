@@ -400,19 +400,44 @@ def week_summary(con) -> dict:
     steps = con.execute("SELECT COUNT(*) FROM attempt_steps WHERE completed_at >= ?", (ws.isoformat(),)).fetchone()[0]
     fin = con.execute("SELECT COUNT(*) FROM attempts WHERE finished_at >= ?", (ws.isoformat(),)).fetchone()[0]
     convs = len(conversations_this_week(con))
-    minutes = week_minutes(con, ws, we)
+    minutes = round(week_minutes(con, ws, we))
     target = config.get("learner", "weekly_minutes_target")
-    return {"minutes": round(minutes), "target": target, "pct": min(100, round(100 * minutes / target)) if target else 0,
+    scale = max(minutes, target) or 1  # past the goal the bar keeps growing: goal part + extra part
+    return {"minutes": minutes, "target": target, "pct": min(100, round(100 * minutes / target)) if target else 0,
+            "met": bool(target) and minutes >= target, "over": max(0, minutes - target) if target else 0,
+            "ratio": round(minutes / target, 1) if target else 0,
+            "bar_goal": round(100 * min(minutes, target) / scale), "bar_over": round(100 * max(0, minutes - target) / scale),
+            "goal_mark": round(100 * target / scale), "streak": goal_streak(con),
             "steps": steps, "attempts_finished": fin, "conversations": convs,
             "conversations_target": config.get("learner", "conversations_per_week")}
 
 
+def goal_streak(con) -> int:
+    """Weeks in a row with the weekly goal met: the current week counts once met, otherwise from last week back."""
+    target = config.get("learner", "weekly_minutes_target")
+    if not target:
+        return 0
+    ws, n = week_start(), 0
+    if week_minutes(con, ws, ws + timedelta(days=7)) >= target:
+        n = 1
+    for i in range(1, 104):
+        s = ws - timedelta(days=7 * i)
+        if week_minutes(con, s, s + timedelta(days=7)) < target:
+            break
+        n += 1
+    return n
+
+
 def weekly_history(con, weeks: int = 8) -> list[dict]:
     ws = week_start()
+    target = config.get("learner", "weekly_minutes_target")
     out = []
     for i in range(weeks - 1, -1, -1):
         s = ws - timedelta(days=7 * i)
-        out.append({"label": s.strftime("%d.%m"), "minutes": round(week_minutes(con, s, s + timedelta(days=7)))})
+        m = round(week_minutes(con, s, s + timedelta(days=7)))
+        out.append({"label": s.strftime("%d.%m"), "minutes": m, "met": bool(target) and m >= target,
+                    # share of the bar (from the bottom) that is within the goal; above it is extra
+                    "goal_frac": round(100 * target / m) if target and m > target else 100})
     return out
 
 
