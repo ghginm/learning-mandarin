@@ -13,7 +13,7 @@ from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, Redirect
 from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
 
-from .. import anki, config, db, grammar, i18n, listen, prompts, study
+from .. import anki, config, db, grammar, i18n, listen, prompts, slides, study
 from ..i18n import tr
 
 HERE = Path(__file__).parent
@@ -185,7 +185,9 @@ def module_page(request: Request, module_id: int, step: str | None = None):
         h["steps_list"] = [study.STEP_NAMES[s] for s in study.STEP_ORDER[h["mode"]] if s in done_steps]
     cards = anki.module_card_state(c, module_id)
     rec_after = study.recommend(c) if request.query_params.get("finished") else None
+    words = slides.module_words(c, module_id, [i["hanzi"] for i in items])
     return render(request, "module.html", m=m, videos=videos, items=items, att=att, steps=steps, checks=checks,
+                  words=words,
                   n_locked=n_locked, n_extra=sum(1 for i in items if i["tier"] >= 2),
                   history=history, cards=cards, rec_after=rec_after, active="modules")
 

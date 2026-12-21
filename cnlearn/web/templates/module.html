@@ -215,4 +215,28 @@
   <ul class="patterns">{% for p in m.d.patterns %}<li><b>{{ pick(p, "pattern") }}</b> — {{ pick(p, "meaning") }} <span class="muted">{{ p.example_zh }}</span></li>{% endfor %}</ul>
   {% endif %}
 </details>
+
+{% if words %}
+<details class="card expr-preview words-card">
+  <summary><b>{{ T("Слова серии", "Words of the episode") }} ({{ words|length }})</b> <span class="muted small">— {{ T("с табличек автора в конце видео", "from the author's slides at the end of the video") }}</span></summary>
+  <p class="muted small">{{ T("Слова, которые автор сам выделил в этой серии. ▶ — как он произносит слово в видео. ✓ — слово есть в ваших фразах модуля. Учить списком не нужно: это подсказка, на что обращать внимание при просмотре и слушании.", "The words the author highlights in this episode. ▶ — how he says the word in the video. ✓ — the word appears in your module phrases. No need to learn the list: it's a hint of what to notice while watching and listening.") }}</p>
+  {% for sec, label in [("core", T("Ключевые", "Key")), ("extra", T("Дополнительные", "Extra"))] %}
+  {% set ws = words|selectattr("section", "equalto", sec)|list %}
+  {% if ws %}
+  <h4>{{ label }} <span class="muted small">· {{ ws|selectattr("in_phrases")|list|length }} {{ T("из", "of") }} {{ ws|length }} {{ T("в ваших фразах", "in your phrases") }}</span></h4>
+  <div class="word-grid">
+    {% for w in ws %}
+    <div class="word{{ ' in' if w.in_phrases }}">
+      {% if w.audio_url %}<button class="btn ghost play-one" data-audio="{{ w.audio_url }}">▶</button>{% else %}<span class="noaudio" title="{{ T('В речи не найдено', 'Not found in the speech') }}">·</span>{% endif %}
+      <span class="hz-cell">{{ w.hanzi }}</span>
+      <span class="small py">{{ w.pinyin }}</span>
+      <span class="small mean">{{ pick(w, "meaning") }}</span>
+      {% if w.in_phrases %}<span class="ok" title="{{ T('Есть в ваших фразах', 'In your phrases') }}">✓</span>{% endif %}
+    </div>
+    {% endfor %}
+  </div>
+  {% endif %}
+  {% endfor %}
+</details>
+{% endif %}
 {% endblock %}

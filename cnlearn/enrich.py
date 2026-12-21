@@ -8,6 +8,8 @@ from __future__ import annotations
 import json
 import shutil
 import subprocess
+import tempfile
+from pathlib import Path
 
 from . import config, db, media, textutil
 
@@ -100,7 +102,7 @@ Learner's known expressions (do not choose these again):
 Learner's known words (from notes and earlier modules; new words outside this list are fine but keep 0–3 new words per phrase):
 {known_words}
 
-Reference subtitles from the uploader or user (may help to fix ASR errors; can be empty):
+{slides}Reference subtitles from the uploader or user (may help to fix ASR errors; can be empty):
 {reference}
 
 FULL TRANSCRIPT:
@@ -116,7 +118,7 @@ def _fmt_t(t: float) -> str:
 
 
 def build_prompt(video: dict, tr: dict, cands: list[dict], known_words: list[str], known_exprs: list[str],
-                 reference: str = "") -> str:
+                 reference: str = "", vocab: dict | None = None) -> str:
     n = config.get("content", "expressions_per_video")
     lines = [f"[{_fmt_t(s['start'])}] {s['text']}" for s in tr["segments"]]
     cl = [f"{c['id']} [{c['clip_end'] - c['clip_start']:.1f}s] ×{c['count']} {c['text']}"
@@ -127,17 +129,75 @@ def build_prompt(video: dict, tr: dict, cands: list[dict], known_words: list[str
         native=config.get("learner", "native_language") or "English",
         known_exprs="、".join(known_exprs[-200:]) or "(none yet)",
         known_words="、".join(known_words[:600]) or "(none)",
-        reference=(reference or "")[:6000], transcript="\n".join(lines)[:20000], candidates="\n".join(cl))
+        reference=(reference or "")[:6000], transcript="\n".join(lines)[:20000], candidates="\n".join(cl),
+        slides=slides_block(vocab))
 
 
-def call_claude(prompt: str, schema: dict, timeout: int = 900) -> dict:
+def _vocab_words(vocab: dict | None, section: str | None = None) -> list[dict]:
+    return [w for w in (vocab or {}).get("words") or [] if section is None or w.get("section") == section]
+
+
+def missing_key_words(vocab: dict | None, phrases: list[str], spoken: str = "") -> list[dict]:
+    """Core slide words that none of `phrases` uses (and, if `spoken` is given, that the video actually says)."""
+    text = "".join(phrases)
+    return [w for w in _vocab_words(vocab, "core") if w["hanzi"] not in text and (not spoken or w["hanzi"] in spoken)]
+
+
+def slides_block(vocab: dict | None, covered: list[str] | None = None, only: bool = False) -> str:
+    """Prompt section with the author's slide vocabulary (enrich: whole list; extras: core words still uncovered)."""
+    if not vocab:
+        return ""
+    core, extra = _vocab_words(vocab, "core"), _vocab_words(vocab, "extra")
+    fmt = lambda ws: "、".join(f"{w['hanzi']} ({w.get('meaning_en', '')})" for w in ws)
+    if covered is not None:
+        miss = missing_key_words(vocab, covered)
+        if not miss:
+            return ""
+        if only:
+            return ("THIS RUN IS ONLY ABOUT the author's KEY VOCABULARY (from the video's slides) that no module phrase "
+                    "uses yet. Choose only phrases that use one of these words, and only if such a phrase is worth "
+                    "learning by itself; choose nothing for a word whose phrases are all weak:\n"
+                    f"{fmt(miss)}\n\n")
+        return ("The author's KEY VOCABULARY slides list these core words that the core phrases do NOT use yet — "
+                "prefer good phrases that use them (still only phrases that are worth learning by themselves):\n"
+                f"{fmt(miss)}\n\n")
+    out = ("The author ends the video with vocabulary slides. These are the episode's KEY words: together the "
+           "chosen phrases should use as many of them as fits naturally (a phrase is still chosen for being useful "
+           "and complete, not just for containing a key word).\n"
+           f"Key vocabulary: {fmt(core)}\n")
+    if extra:
+        out += f"Extra vocabulary (lower priority): {fmt(extra)}\n"
+    pats = vocab.get("patterns") or []
+    if pats:
+        out += "Key sentence patterns: " + "; ".join(p["pattern"] for p in pats) + "\n"
+    return out + "\n"
+
+
+def promote(cands: list[dict], vocab: dict | None, n: int, extra: int = 40) -> list[dict]:
+    """Top-n candidates by score, plus up to `extra` lower-ranked ones that contain the author's key words."""
+    top = cands[:n]
+    keys = [w["hanzi"] for w in _vocab_words(vocab) if len(w["hanzi"]) >= 1]
+    if not keys:
+        return top
+    more = [c for c in cands[n:] if any(k in c["text"] for k in keys)]
+    return top + more[:extra]
+
+
+def call_claude(prompt: str, schema: dict, timeout: int = 900, images: list[Path] | None = None) -> dict:
+    """Headless `claude -p` with a JSON schema. `images`: files Claude may look at (only the Read tool is enabled,
+    in a scratch folder holding copies of them; the prompt should name them by file name)."""
     exe = shutil.which(config.get("llm", "command")) or config.get("llm", "command")
-    cmd = [exe, "-p", "--output-format", "json", "--tools", "", "--no-session-persistence",
+    tools = ["--tools", "Read", "--allowedTools", "Read"] if images else ["--tools", ""]
+    cmd = [exe, "-p", "--output-format", "json", *tools, "--no-session-persistence",
            "--json-schema", json.dumps(schema)]
     if config.get("llm", "model"):
         cmd += ["--model", config.get("llm", "model")]
-    p = subprocess.run(cmd, creationflags=media.NO_WINDOW, input=prompt, capture_output=True, text=True, encoding="utf-8", errors="replace",
-                       timeout=timeout, cwd=str(config.CACHE))
+    config.CACHE.mkdir(parents=True, exist_ok=True)
+    with tempfile.TemporaryDirectory(dir=config.CACHE) as d:
+        for img in images or []:
+            shutil.copy(img, Path(d) / Path(img).name)
+        p = subprocess.run(cmd, creationflags=media.NO_WINDOW, input=prompt, capture_output=True, text=True,
+                           encoding="utf-8", errors="replace", timeout=timeout, cwd=d if images else str(config.CACHE))
     if p.returncode != 0:
         raise RuntimeError(f"claude -p failed ({p.returncode}): {(p.stderr or p.stdout)[-600:]}")
     out = json.loads(p.stdout)
@@ -204,7 +264,7 @@ def _items_from(result_exprs: list[dict], by_id: dict, tr: dict | None = None, l
 POOL = 120  # candidates shown to Claude (sorted by heuristic score; useful phrases often rank 50–150)
 
 
-def select(con, video: dict, tr: dict, cands: list[dict], reference: str = "") -> dict:
+def select(con, video: dict, tr: dict, cands: list[dict], reference: str = "", vocab: dict | None = None) -> dict:
     n = config.get("content", "expressions_per_video")
     by_id = {c["id"]: c for c in cands}
     words, exprs = known_lists(con, video.get("id"))
@@ -212,8 +272,8 @@ def select(con, video: dict, tr: dict, cands: list[dict], reference: str = "") -
            "module": {}, "items": []}
     use_llm = config.get("llm", "enabled")
     if use_llm:
-        pool = [c for c in cands if not c["known_expression"]][:POOL]
-        prompt = build_prompt(video, tr, pool, words, exprs, reference)
+        pool = promote([c for c in cands if not c["known_expression"]], vocab, POOL)
+        prompt = build_prompt(video, tr, pool, words, exprs, reference, vocab)
         try:
             print(f"[enrich] asking Claude to select from {len(pool)} candidates…", flush=True)
             res = call_claude(prompt, SCHEMA)
@@ -324,7 +384,7 @@ important for everyday life. Priority:
    routine: washing the face, lying in bed, being thirsty — "我会洗脸", "我躺在床上", "我很渴");
 2. phrases with high-frequency words not covered yet (就是, 比较, 当然, 准备, 一般, 之前, 更, 好像…);
 3. useful questions/answers and reusable constructions.
-Must NOT repeat or nearly repeat a core phrase or a known expression (a shorter/longer variant of the same sentence
+{slides}Must NOT repeat or nearly repeat a core phrase or a known expression (a shorter/longer variant of the same sentence
 counts as a repeat). Same quality rules as the core set:
 - short, complete, natural sentences one can SAY; ≤ ~20 characters; 0–3 new words;
 - never: dangling words after a comma, stutters, bare subordinate clauses, bare nouns, two glued sentences
@@ -360,17 +420,24 @@ def _overlaps(a: str, b: str) -> bool:
     return bool(a and b) and (a in b or b in a)
 
 
-def select_extras(con, video: dict, tr: dict, cands: list[dict], sel: dict, log=print) -> list[dict]:
-    """Second-wave phrases for a module (not yet refined against the audio)."""
+def select_extras(con, video: dict, tr: dict, cands: list[dict], sel: dict, log=print,
+                  vocab: dict | None = None, topup: bool = False) -> list[dict]:
+    """Second-wave phrases for a module (not yet refined against the audio).
+    topup: keep the existing extras and only look for phrases with key slide words no phrase uses yet (1–3)."""
     if not config.get("llm", "enabled"):
         return []
     by_id = {c["id"]: c for c in cands}
     words, exprs = known_lists(con, video.get("id"))
-    core = [it["hanzi"] for it in sel["items"]]
+    core = [it["hanzi"] for it in sel["items"] + (sel.get("extra_items") or [] if topup else [])]
+    if topup:
+        spoken = "".join(s["text"] for s in tr["segments"])
+        if not missing_key_words(vocab, core, spoken):
+            return []
+        cands = [c for c in cands if any(w["hanzi"] in c["text"] for w in missing_key_words(vocab, core))]
     taken = {textutil.norm(h) for h in core} | {textutil.norm(e) for e in exprs}
-    used_ids = {it.get("candidate_id") for it in sel["items"]}
-    pool = [c for c in cands if c["id"] not in used_ids
-            and not any(_overlaps(textutil.norm(c["text"]), t) for t in taken if len(t) >= 2)][:150]
+    used_ids = {it.get("candidate_id") for it in sel["items"] + (sel.get("extra_items") or [])}
+    pool = promote([c for c in cands if c["id"] not in used_ids
+                    and not any(_overlaps(textutil.norm(c["text"]), t) for t in taken if len(t) >= 2)], vocab, 150)
     if not pool:
         return []
     lines = [f"[{_fmt_t(s['start'])}] {s['text']}" for s in tr["segments"]]
@@ -378,9 +445,11 @@ def select_extras(con, video: dict, tr: dict, cands: list[dict], sel: dict, log=
           + (f" | new: {' '.join(c['new_words'])}" if c.get("new_words") else "") for c in pool]
     prompt = EXTRA_INSTRUCTIONS.format(
         native=config.get("learner", "native_language") or "English", level=config.get("learner", "level"),
-        title=video.get("title") or "", author=video.get("author") or "", n_lo=5, n_mid=6, n_hi=8,
+        title=video.get("title") or "", author=video.get("author") or "",
+        **({"n_lo": 0, "n_mid": 2, "n_hi": 3} if topup else {"n_lo": 5, "n_mid": 6, "n_hi": 8}),
         core="\n".join(f"- {h}" for h in core), known_exprs="、".join(exprs[-250:]) or "(none)",
-        known_words="、".join(words[:600]) or "(none)", transcript="\n".join(lines)[:20000], candidates="\n".join(cl))
+        known_words="、".join(words[:600]) or "(none)", transcript="\n".join(lines)[:20000], candidates="\n".join(cl),
+        slides=slides_block(vocab, covered=core, only=topup))
     log(f"[extras] asking Claude for extra phrases from {len(pool)} candidates…")
     res = call_claude(prompt, EXTRA_SCHEMA)
     items = _items_from(res.get("expressions") or [], by_id, tr, log=log)
@@ -393,4 +462,4 @@ def select_extras(con, video: dict, tr: dict, cands: list[dict], sel: dict, log=
             continue
         taken.add(k)
         out.append(it)
-    return out[:8]
+    return out[:3 if topup else 8]

@@ -266,3 +266,13 @@ a.row:hover { text-decoration: none; border-color: #cfc6b8; }
 .extra-divider { margin: 18px 0 8px; padding-top: 10px; border-top: 2px dashed var(--line); font-size: 13px; font-weight: 600; letter-spacing: .04em; text-transform: uppercase; color: var(--jade); }
 td.extra-divider { padding: 14px 8px 6px; }
 .listen-card .eyebrow { margin-top: 0; }
+.word-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 4px 14px; }
+.word { display: grid; grid-template-columns: 34px auto 1fr auto; column-gap: 8px; align-items: baseline; padding: 4px 6px;
+  border-radius: 8px; }
+.word .btn { padding: 2px 8px; }
+.word .hz-cell { font-size: 19px; }
+.word .py { color: var(--red); }
+.word .mean { grid-column: 2 / 4; color: var(--muted); }
+.word .ok { color: var(--jade); font-weight: 600; grid-row: 1; grid-column: 4; }
+.word .noaudio { color: var(--line); text-align: center; }
+.word.in { background: var(--jade-soft); }

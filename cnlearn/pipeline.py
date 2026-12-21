@@ -7,7 +7,7 @@ import re
 import zipfile
 from pathlib import Path
 
-from . import anki, asr, build, candidates, config, db, enrich, sources, textutil
+from . import anki, asr, build, candidates, config, db, enrich, slides, sources, textutil
 
 READY_FOR_PREP = ("queued", "downloaded", "transcribed", "selected")
 
@@ -39,10 +39,21 @@ def get_transcript(con, video: dict, media_path: Path, log=print, force: bool = 
     return tr, reference
 
 
-def add_extras(con, video: dict, tr: dict, cands: list[dict], sel: dict, media_path, log=print) -> int:
-    """Second-wave phrases (open after the first pass): select, verify clip boundaries, keep the ones that match."""
+def vocab(video: dict, media_path=None, log=print) -> dict | None:
+    """The author's slide vocabulary (extracted once per video; None if no slides or the LLM is off)."""
     try:
-        extras = enrich.select_extras(con, video, tr, cands, sel, log=log)
+        return slides.ensure(video, media_path, log=log)
+    except Exception as e:  # not essential: selection works without it
+        log(f"[slides] skipped: {e}")
+        return None
+
+
+def add_extras(con, video: dict, tr: dict, cands: list[dict], sel: dict, media_path, log=print,
+               topup: bool = False) -> int:
+    """Second-wave phrases (open after the first pass): select, verify clip boundaries, keep the ones that match.
+    topup: append phrases for key slide words that no phrase uses yet, keeping the existing extras."""
+    try:
+        extras = enrich.select_extras(con, video, tr, cands, sel, log=log, vocab=slides.load(video), topup=topup)
     except Exception as e:  # not essential for the module
         log(f"[extras] skipped: {e}")
         return 0
@@ -50,8 +61,8 @@ def add_extras(con, video: dict, tr: dict, cands: list[dict], sel: dict, media_p
     for it in [i for i in extras if i["verify"]["sim"] < 0.5]:
         extras.remove(it)
         log(f"[verify] dropped extra (audio doesn't match text): {it['hanzi']}")
-    sel["extra_items"] = extras
-    log(f"[extras] {len(extras)} extra phrases: {' / '.join(i['hanzi'] for i in extras)}")
+    sel["extra_items"] = (sel.get("extra_items") or []) + extras if topup else extras
+    log(f"[extras] {len(extras)} {'added' if topup else 'extra'} phrases: {' / '.join(i['hanzi'] for i in extras)}")
     return len(extras)
 
 
@@ -84,7 +95,7 @@ def prepare(con, video_id: int, log=print, force_asr: bool = False, reselect: bo
         if sel_path.exists() and not reselect:
             log("[select] keeping existing selection.json (use --reselect to redo)")
         else:
-            sel = enrich.select(con, video, tr, cj, reference)
+            sel = enrich.select(con, video, tr, cj, reference, vocab=vocab(video, media_path, log))
             asr.refine_items(media_path, sel["items"], log=log)  # fix clipped first/last syllables
             n_min = max(6, config.get("content", "expressions_per_video") - 3)
             bad = sorted((i for i in sel["items"] if i["verify"]["sim"] < 0.5), key=lambda i: i["verify"]["sim"])
@@ -100,6 +111,10 @@ def prepare(con, video_id: int, log=print, force_asr: bool = False, reselect: bo
 
         mod_id = build.build(con, video_id)
         log(f"[build] module {mod_id} ready")
+        try:
+            slides.word_clips(video, media_path, log=log)  # "Words of the episode" on the module page
+        except Exception as e:
+            log(f"[slides] word clips skipped: {e}")
         if config.get("llm", "enabled"):
             try:
                 from . import grammar

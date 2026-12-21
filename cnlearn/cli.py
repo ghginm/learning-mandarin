@@ -114,20 +114,45 @@ def cmd_extras(a):
     for v in vids:
         path = build.selection_path(v["key"])
         sel = json.loads(path.read_text(encoding="utf-8"))
-        if sel.get("extra_items") and not a.force:
+        if sel.get("extra_items") and not a.force and not a.keywords:
             print(f"{v['title']}: has {len(sel['extra_items'])} extras, skipped (--force to redo)")
             continue
         print(f"=== {v['title']}")
         tr = json.loads((config.TRANSCRIPTS / f"{sources.safe_key(v['key'])}.json").read_text(encoding="utf-8"))
         cj = json.loads((path.parent / "candidates.json").read_text(encoding="utf-8"))
         cj = cj.get("candidates", cj) if isinstance(cj, dict) else cj
-        if not pipeline.add_extras(con, v, tr, cj, sel, sources.media_file(v)):
+        if not pipeline.add_extras(con, v, tr, cj, sel, sources.media_file(v), topup=a.keywords and not a.force):
             continue
         path.write_text(json.dumps(sel, ensure_ascii=False, indent=1), encoding="utf-8")
         mid = build.build(con, v["id"])
         grammar.tag(con)
         if anki.available():
             anki.sync_notes(con, mid)
+
+
+def cmd_slides(a):
+    """Read the author's vocabulary slides of built videos and show how many key words the module phrases cover."""
+    from . import build, slides, sources
+    con = _con()
+    vids = db.rows(con, "SELECT * FROM videos WHERE status='built'" + (" AND id=?" if a.video_id else "")
+                   + " ORDER BY sort_key", (int(a.video_id),) if a.video_id else ())
+    for v in vids:
+        print(f"=== {v['title']}")
+        voc = slides.ensure(v, force=a.force)
+        if not voc:
+            continue
+        slides.translate(v)
+        slides.word_clips(v, force=a.force)
+        sel = json.loads(build.selection_path(v["key"]).read_text(encoding="utf-8"))
+        tr = (config.TRANSCRIPTS / f"{sources.safe_key(v['key'])}.json").read_text(encoding="utf-8")
+        core = "".join(i["hanzi"] for i in sel["items"])
+        extra = "".join(i["hanzi"] for i in sel.get("extra_items") or [])
+        kw = [w["hanzi"] for w in voc["words"] if w.get("section") == "core"]
+        in_core = [w for w in kw if w in core]
+        in_extra = [w for w in kw if w not in core and w in extra]
+        miss = [w for w in kw if w not in core + extra]
+        print(f"key words: {len(kw)} · in core phrases {len(in_core)} · in extras {len(in_extra)} · missing {len(miss)}"
+              + (f": {' '.join(w + ('' if w in tr else '(not spoken)') for w in miss)}" if miss else ""))
 
 
 def cmd_grammar(a):
@@ -286,7 +311,11 @@ def main(argv=None):
     s.add_argument("video_id", nargs="?"); s.add_argument("--force", action="store_true")
     s.set_defaults(f=cmd_translate)
     s = sub.add_parser("extras", help="add second-wave phrases (open after the 1st pass) to built modules")
-    s.add_argument("video_id", nargs="?"); s.add_argument("--force", action="store_true"); s.set_defaults(f=cmd_extras)
+    s.add_argument("video_id", nargs="?"); s.add_argument("--force", action="store_true")
+    s.add_argument("--keywords", action="store_true", help="keep existing extras, add phrases for missing slide key words")
+    s.set_defaults(f=cmd_extras)
+    s = sub.add_parser("slides", help="read the author's vocabulary slides and show key-word coverage")
+    s.add_argument("video_id", nargs="?"); s.add_argument("--force", action="store_true"); s.set_defaults(f=cmd_slides)
     s = sub.add_parser("grammar", help="tag expressions with grammar constructions for the grammar map")
     s.add_argument("--force", action="store_true"); s.set_defaults(f=cmd_grammar)
 

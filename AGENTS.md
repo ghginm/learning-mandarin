@@ -44,6 +44,7 @@ organisation.
 | `data/transcripts/<video>.json` | recognised speech (Whisper cache, with word timestamps) |
 | `data/prepared/<video>/candidates.json` | phrase candidates with scores |
 | `data/prepared/<video>/selection.json` | **source of truth for a module** (editable → `cn build`) |
+| `data/prepared/<video>/vocab.json` | the author's slide vocabulary (`cn slides`) |
 | `data/listen/` | background listening tracks (`listen.py`, rebuilt automatically when inputs change) |
 | `data/backups/` | daily and pre-prepare DB backups (last 30) |
 | `%LOCALAPPDATA%\cnlearn\` | venv, downloaded videos, Whisper models, job logs (outside the project on purpose) |
@@ -74,6 +75,7 @@ All commands: `cn <command>` (`cn.cmd` in the project root; `cn.exe` in the venv
 | Add English texts to modules (EN mode) | `cn translate [video_id] [--force]` |
 | Add second-wave phrases to built modules | `cn extras [video_id] [--force]` (part of `cn prepare` for new ones) |
 | Tag expressions with grammar constructions | `cn grammar [--force]` (runs after `cn prepare` too) |
+| Read the author's vocabulary slides + key-word coverage | `cn slides [video_id] [--force]` (part of `cn prepare`) |
 
 The same operations are available in the dashboard → Library (run as background jobs; the log is shown on the job
 page).
@@ -90,13 +92,23 @@ page).
    penalised.
 4. **Candidate scoring** (`candidates.py`): length 2–8 s, ASR confidence, pauses around (clean boundaries), word
    frequency (jieba), novelty (0–3 new words relative to `words`), repetition in the video, duplicates.
+4a. **Author's slides** (`slides.py`): many videos end with vocabulary tables/cards (key words, extra words,
+   sentence patterns). Slide frames are found in the last 40 % of the video (large light area that stays still),
+   read by `claude -p` (image input, Read tool only) → `data/prepared/<video>/vocab.json` + `slides/*.png`.
+   Guides selection; videos without slides get an empty vocab file. After the build, `slides.word_clips` cuts the
+   author's pronunciation of each slide word from the video (`data/media/<video>/vocab/`): occurrences matching
+   whole recognised words first (床 inside 起床 has a neutral tone), the most isolated one, re-recognised by
+   Whisper (single syllables: a confident whole-word match). The module page shows them as "Words of the
+   episode" (key / extra, ✓ = used in the module phrases) — a hint of what to notice, not a list to learn.
 5. **Selection and enrichment** (`enrich.py`): `claude -p` (headless Claude Code, no API key) picks 8–12 phrases,
    fixes only obvious ASR errors, adds pinyin, ru/en translations, short notes, key words, situations for "how do
    you say it" cards, constructions and conversation context. If the CLI is unavailable — heuristic selection,
    the module is marked `draft` (needs agent review). Claude sees the top 120 candidates by score (useful everyday
-   phrases often rank 50–150).
+   phrases often rank 50–150) plus up to 40 lower-ranked ones containing the author's key words, and is asked to
+   cover as many key words as fits naturally.
 5a. **Second wave** (`enrich.select_extras`, `pipeline.add_extras`): 5–6 extra phrases (up to 8 if more are
-   genuinely important everyday phrases the core set missed), verified like the core ones, stored as
+   genuinely important everyday phrases the core set missed; key slide words the core phrases don't use yet are
+   a priority), verified like the core ones, stored as
    `selection.json → extra_items`, built as `module_items.tier = 2`. They open after the module's first finished
    pass (`study.ITEM_OPEN`, `unlock_extras`): shown on the module page under "More phrases from this video", marked
    met, Anki cards activated — repeat passes bring new material instead of only the same core phrases.
@@ -223,3 +235,6 @@ Unsuitable videos: status `skipped` (button in the library). Record the decision
 - Second wave of phrases: core selection covered only ~5–7% of a video's clauses and missed central everyday
   phrases (EP01: 洗脸, 躺在床上, 很渴) — partly because Claude saw only the top 45 candidates. Pool raised to 120;
   5–8 extra phrases per video open after the first pass, so the load grows with the learner's pace.
+- Author's vocabulary slides: the episodes end with the author's own key-word tables — the best available signal of
+  what the episode is meant to teach. Read from frames by Claude (no OCR dependency), used only to steer selection;
+  cards still come from the native audio.
