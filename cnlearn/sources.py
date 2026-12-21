@@ -10,7 +10,7 @@ import subprocess
 import sys
 from pathlib import Path
 
-from . import config, db
+from . import config, db, media
 
 YT_ID = re.compile(r"(?:v=|youtu\.be/|shorts/|embed/|live/)([A-Za-z0-9_-]{11})")
 
@@ -39,7 +39,7 @@ def _ytdlp(args: list[str], timeout: int = 900) -> subprocess.CompletedProcess:
         cmd += ["--cookies", str(cookies)]
     cmd += args
     env = dict(os.environ, PYTHONIOENCODING="utf-8", PYTHONUTF8="1")
-    p = subprocess.run(cmd, capture_output=True, text=True, encoding="utf-8", errors="replace",
+    p = subprocess.run(cmd, creationflags=media.NO_WINDOW, capture_output=True, text=True, encoding="utf-8", errors="replace",
                        timeout=timeout, env=env)
     if p.returncode != 0:
         err = (p.stderr or "").strip()

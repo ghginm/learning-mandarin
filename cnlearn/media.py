@@ -5,9 +5,14 @@ import json
 import re
 import shutil
 import subprocess
+import sys
 from pathlib import Path
 
 import numpy as np
+
+# Windows: run console tools without opening a terminal window (the dashboard runs windowless, so every
+# ffmpeg/PowerShell call would otherwise flash a new console and steal focus).
+NO_WINDOW = 0x08000000 if sys.platform == "win32" else 0
 
 
 def ffmpeg() -> str:
@@ -21,18 +26,18 @@ def ffprobe() -> str:
 
 
 def _run(args: list[str]) -> subprocess.CompletedProcess:
-    return subprocess.run([ffmpeg(), "-hide_banner", "-nostdin", "-y", *args], capture_output=True, text=True,
+    return subprocess.run(creationflags=NO_WINDOW, args=[ffmpeg(), "-hide_banner", "-nostdin", "-y", *args], capture_output=True, text=True,
                           encoding="utf-8", errors="replace", check=True)
 
 
 def decode_16k(path: Path) -> np.ndarray:
-    raw = subprocess.run([ffmpeg(), "-v", "error", "-nostdin", "-i", str(path), "-vn", "-ac", "1", "-ar", "16000",
+    raw = subprocess.run(creationflags=NO_WINDOW, args=[ffmpeg(), "-v", "error", "-nostdin", "-i", str(path), "-vn", "-ac", "1", "-ar", "16000",
                           "-f", "f32le", "-"], capture_output=True, check=True).stdout
     return np.frombuffer(raw, np.float32)
 
 
 def decode_16k_span(path: Path, start: float, end: float) -> np.ndarray:
-    raw = subprocess.run([ffmpeg(), "-v", "error", "-nostdin", "-ss", f"{start:.3f}", "-t", f"{max(0.1, end - start):.3f}",
+    raw = subprocess.run(creationflags=NO_WINDOW, args=[ffmpeg(), "-v", "error", "-nostdin", "-ss", f"{start:.3f}", "-t", f"{max(0.1, end - start):.3f}",
                           "-i", str(path), "-vn", "-ac", "1", "-ar", "16000", "-f", "f32le", "-"],
                          capture_output=True, check=True).stdout
     return np.frombuffer(raw, np.float32)
@@ -91,13 +96,13 @@ def snap_to_speech(path: Path, clip_start: float, clip_end: float, word_start: f
 
 
 def duration(path: Path) -> float:
-    p = subprocess.run([ffprobe(), "-v", "error", "-show_entries", "format=duration", "-of", "json", str(path)],
+    p = subprocess.run(creationflags=NO_WINDOW, args=[ffprobe(), "-v", "error", "-show_entries", "format=duration", "-of", "json", str(path)],
                        capture_output=True, text=True, check=True)
     return float(json.loads(p.stdout)["format"]["duration"])
 
 
 def has_video(path: Path) -> bool:
-    p = subprocess.run([ffprobe(), "-v", "error", "-select_streams", "v", "-show_entries", "stream=index",
+    p = subprocess.run(creationflags=NO_WINDOW, args=[ffprobe(), "-v", "error", "-select_streams", "v", "-show_entries", "stream=index",
                         "-of", "csv=p=0", str(path)], capture_output=True, text=True)
     return bool(p.stdout.strip())
 
@@ -126,7 +131,7 @@ def grab_frame(src: Path, t: float, dest: Path) -> bool:
 
 def volume_stats(path: Path) -> dict:
     """mean/max volume in dB (used by quality checks to catch silent or clipped clips)."""
-    p = subprocess.run([ffmpeg(), "-hide_banner", "-nostdin", "-i", str(path), "-af", "volumedetect", "-f", "null",
+    p = subprocess.run(creationflags=NO_WINDOW, args=[ffmpeg(), "-hide_banner", "-nostdin", "-i", str(path), "-af", "volumedetect", "-f", "null",
                         "-"], capture_output=True, text=True, encoding="utf-8", errors="replace")
     mean = re.search(r"mean_volume:\s*(-?[\d.]+)", p.stderr)
     mx = re.search(r"max_volume:\s*(-?[\d.]+)", p.stderr)

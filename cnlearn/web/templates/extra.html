@@ -1,0 +1,26 @@
+{% extends "base.html" %}
+{% block content %}
+<h1>{{ T("Доп. занятия", "Extras") }}</h1>
+<p class="muted">{{ T("Всё, что помимо прохождения модулей. Разговор также предлагается внутри модуля (шаг «Разговор») и на главной, когда подходит время.", "Everything beyond working through modules. Conversation is also offered inside a module (the Speak step) and on the home page when it is due.") }}</p>
+
+<section class="extra-grid">
+  <a class="card" href="/speak">
+    <h3>{{ T("Разговор с ChatGPT", "Conversation with ChatGPT") }}</h3>
+    <p class="muted small">{{ T("Голосовая практика по фразам из ваших модулей: копируете контекст, говорите в ChatGPT Voice, вставляете фидбек.", "Voice practice on the phrases from your modules: copy the context, talk in ChatGPT Voice, paste the feedback back.") }}</p>
+    <p class="small">
+      {% if not mods_done %}<span class="muted">{{ T("Откроется после первого пройденного модуля.", "Opens after your first finished module.") }}</span>
+      {% else %}{{ T("На этой неделе:", "This week:") }} {{ week_done }} {{ T("из", "of") }} {{ cfg.learner.conversations_per_week }}{% if due %} · <b class="gold-text">{{ T("пора поговорить", "time to talk") }}</b>{% endif %}{% endif %}
+    </p>
+  </a>
+  <a class="card" href="/listen">
+    <h3>{{ T("Фоновое аудио", "Background listening") }}</h3>
+    <p class="muted small">{{ T("Отдельная запись на каждый пройденный модуль — слушайте по кругу, пока рисуете, гуляете или едете. По желанию, не учитывается в занятиях.", "A separate track for each finished module — loop it while drawing, walking or commuting. Optional, not counted as study.") }}</p>
+    <p class="small">{% if n_listen %}{{ T("Записей:", "Tracks:") }} {{ n_listen }}{% else %}<span class="muted">{{ T("Появится после первого пройденного модуля.", "Appears after your first finished module.") }}</span>{% endif %}</p>
+  </a>
+  <a class="card" href="/grammar">
+    <h3>{{ T("Карта грамматики", "Grammar map") }}</h3>
+    <p class="muted small">{{ T("Какие конструкции уже встречались в ваших фразах — с примерами и аудио. Пока просто копит примеры.", "Which constructions have appeared in your phrases — with examples and audio. For now it just collects examples.") }}</p>
+    <p class="small">{{ T("Встречено:", "Met:") }} {{ gm_met }} {{ T("из", "of") }} {{ gm_total }}</p>
+  </a>
+</section>
+{% endblock %}

@@ -1,0 +1,45 @@
+{% extends "base.html" %}
+{% block content %}
+<p class="small"><a href="/progress">← {{ T("Прогресс", "Progress") }}</a></p>
+<h1>{{ T("Карта грамматики", "Grammar map") }}</h1>
+<p class="muted">{{ T("Какие грамматические конструкции уже встречались в ваших фразах и сколько раз. Учить правила сейчас не нужно: пока вы просто копите живые примеры. Позже грамматику удобно разбирать именно на них — на фразах, которые вы уже узнаёте на слух. Ссылки ведут в Chinese Grammar Wiki.", "Which grammar constructions have already appeared in your phrases, and how often. No need to study rules now: you are collecting real examples. Later, grammar is best studied on exactly these — phrases you already recognise by ear. Links go to the Chinese Grammar Wiki.") }}</p>
+<p class="stat"><b>{{ n_met }}</b> {{ T("из", "of") }} {{ n_total }} {{ T("конструкций уже встречались", "constructions met so far") }}</p>
+
+{% for lv, items in levels %}{% if items %}
+<h2>{{ lv }}</h2>
+<div class="gm">
+  {% for g in items %}
+  <details class="gm-row{{ ' none' if not g.met }}">
+    <summary>
+      <span class="gm-pat">{{ g.pattern }}</span>
+      <span class="gm-name">{{ g.name }}</span>
+      <span class="gm-bar"><span style="width: {{ (100 * g.met|length / max_met)|round|int }}%"></span></span>
+      <span class="gm-n"><b>{{ g.met|length }}</b>{% if g.upcoming %} <span class="muted small" title="{{ T('в подготовленных, ещё не начатых модулях', 'in prepared modules not started yet') }}">+{{ g.upcoming|length }}</span>{% endif %}</span>
+    </summary>
+    <div class="gm-body">
+      {% if g.met %}
+      <ul class="gm-ex">
+        {% for e in g.met %}
+        <li>{% if e.audio_url %}<button class="gm-play" data-src="{{ e.audio_url }}" title="{{ T('Слушать', 'Listen') }}">▶</button>{% endif %}
+          <span class="zh">{{ e.hanzi }}</span> <span class="muted small">{{ e.pinyin }} — {{ e.meaning_en if lang() == 'en' else (e.meaning_ru or e.meaning_en) }}</span></li>
+        {% endfor %}
+      </ul>
+      {% else %}
+      <p class="muted small">{{ T("Пока не встречалась в пройденном материале.", "Not met in studied material yet.") }}{% if g.upcoming %} {{ T("Есть в подготовленных модулях:", "Appears in prepared modules:") }} {{ g.upcoming|length }}.{% endif %}</p>
+      {% endif %}
+      <p class="small"><a href="{{ g.wiki }}" target="_blank" rel="noopener">{{ T("Объяснение в Chinese Grammar Wiki ↗", "Explanation in the Chinese Grammar Wiki ↗") }}</a></p>
+    </div>
+  </details>
+  {% endfor %}
+</div>
+{% endif %}{% endfor %}
+<audio id="gm-audio" preload="none"></audio>
+<script>
+(() => {
+  const a = document.getElementById('gm-audio');
+  document.querySelectorAll('.gm-play').forEach(b => b.addEventListener('click', e => {
+    e.preventDefault(); a.src = b.dataset.src; a.play();
+  }));
+})();
+</script>
+{% endblock %}

@@ -1,5 +1,6 @@
 {% extends "base.html" %}
 {% block content %}
+<p class="crumbs small"><a href="/extra">{{ T("Доп. занятия", "Extras") }}</a> ›</p>
 <h1>{{ T("Разговорная практика", "Conversation practice") }}</h1>
 <p class="muted">{{ T("На этой неделе:", "This week:") }} {{ week_done }} {{ T("из", "of") }} {{ cfg.learner.conversations_per_week }} {{ T("сессий по", "sessions of") }} {{ cfg.learner.conversation_minutes }} {{ T("минут", "minutes") }}.</p>
 

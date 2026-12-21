@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>{% block title %}中文 · Learning{% endblock %}</title>
 <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><rect width='100' height='100' rx='22' fill='%23b83b2e'/><text x='50' y='70' font-size='60' text-anchor='middle' fill='white' font-family='sans-serif'>中</text></svg>">
-<link rel="stylesheet" href="/static/app.css?v=6">
+<link rel="stylesheet" href="/static/app.css?v=10">
 </head>
 <body>
 <header class="top">
@@ -14,8 +14,7 @@
     <nav>
       <a href="/" class="{{ 'on' if active=='home' }}">{{ T("Сегодня", "Today") }}</a>
       <a href="/modules" class="{{ 'on' if active=='modules' }}">{{ T("Модули", "Modules") }}</a>
-      <a href="/speak" class="{{ 'on' if active=='speak' }}">{{ T("Разговор", "Speaking") }}</a>
-      <a href="/listen" class="{{ 'on' if active=='listen' }}">{{ T("Фон", "Listen") }}</a>
+      <a href="/extra" class="{{ 'on' if active=='extra' }}">{{ T("Доп. занятия", "Extras") }}</a>
       <a href="/library" class="{{ 'on' if active=='library' }}">{{ T("Библиотека", "Library") }}</a>
       <a href="/progress" class="{{ 'on' if active=='progress' }}">{{ T("Прогресс", "Progress") }}</a>
     </nav>

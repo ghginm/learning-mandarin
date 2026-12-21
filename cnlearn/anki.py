@@ -192,8 +192,10 @@ def _hash(fields: dict, media_files) -> str:
 
 
 def _module_started(con, ex: dict) -> bool:
-    return bool(con.execute("SELECT 1 FROM attempts a JOIN module_items mi ON mi.module_id=a.module_id "
-                            "WHERE mi.expression_id=? LIMIT 1", (ex["id"],)).fetchone())
+    """The expression is open in some module: core phrase of a started module, or extra of a passed one."""
+    from .study import ITEM_OPEN
+    return bool(con.execute(f"SELECT 1 FROM module_items mi WHERE mi.expression_id=? AND ({ITEM_OPEN}) LIMIT 1",
+                            (ex["id"],)).fetchone())
 
 
 def retract_unused(con, log=print) -> int:
@@ -284,8 +286,10 @@ def sync_notes(con, module_id: int | None = None, log=print) -> dict:
 
 def activate_module(con, module_id: int) -> int:
     """Unsuspend cards that were suspended by us because the module hadn't been started."""
-    recs = db.rows(con, "SELECT an.* FROM anki_notes an JOIN module_items mi ON mi.expression_id=an.expression_id "
-                        "WHERE mi.module_id=? AND an.activated=0 AND an.note_id IS NOT NULL", (module_id,))
+    from .study import ITEM_OPEN
+    recs = db.rows(con, "SELECT DISTINCT an.* FROM anki_notes an JOIN module_items mi ON mi.expression_id=an.expression_id "
+                        f"WHERE mi.module_id=? AND an.activated=0 AND an.note_id IS NOT NULL AND ({ITEM_OPEN})",
+                   (module_id,))
     if not recs:
         return 0
     nids = ",".join(str(r["note_id"]) for r in recs)

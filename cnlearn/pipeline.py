@@ -39,6 +39,22 @@ def get_transcript(con, video: dict, media_path: Path, log=print, force: bool = 
     return tr, reference
 
 
+def add_extras(con, video: dict, tr: dict, cands: list[dict], sel: dict, media_path, log=print) -> int:
+    """Second-wave phrases (open after the first pass): select, verify clip boundaries, keep the ones that match."""
+    try:
+        extras = enrich.select_extras(con, video, tr, cands, sel, log=log)
+    except Exception as e:  # not essential for the module
+        log(f"[extras] skipped: {e}")
+        return 0
+    asr.refine_items(media_path, extras, log=log)
+    for it in [i for i in extras if i["verify"]["sim"] < 0.5]:
+        extras.remove(it)
+        log(f"[verify] dropped extra (audio doesn't match text): {it['hanzi']}")
+    sel["extra_items"] = extras
+    log(f"[extras] {len(extras)} extra phrases: {' / '.join(i['hanzi'] for i in extras)}")
+    return len(extras)
+
+
 def prepare(con, video_id: int, log=print, force_asr: bool = False, reselect: bool = False,
             sync_anki: bool = True) -> int:
     video = db.row(con, "SELECT * FROM videos WHERE id=?", (video_id,))
@@ -77,12 +93,19 @@ def prepare(con, video_id: int, log=print, force_asr: bool = False, reselect: bo
                     break
                 sel["items"].remove(it)
                 log(f"[verify] dropped (audio doesn't match text): {it['hanzi']}")
+            add_extras(con, video, tr, cj, sel, media_path, log)
             sel_path.write_text(json.dumps(sel, ensure_ascii=False, indent=1), encoding="utf-8")
             log(f"[select] {len(sel['items'])} expressions (llm={sel['llm']}, needs_review={sel['needs_review']})")
         sources.set_status(con, video_id, "selected")
 
         mod_id = build.build(con, video_id)
         log(f"[build] module {mod_id} ready")
+        if config.get("llm", "enabled"):
+            try:
+                from . import grammar
+                grammar.tag(con, log=log)  # grammar map tags for the new expressions
+            except Exception as e:  # not essential: `cn grammar` fills the gaps later
+                log(f"[grammar] skipped: {e}")
         if sync_anki:
             if anki.available():
                 anki.sync_notes(con, mod_id, log=log)

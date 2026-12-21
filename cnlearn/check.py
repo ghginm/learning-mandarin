@@ -54,7 +54,7 @@ def run(con, deep: bool = False, with_anki: bool = True) -> dict:
 
     # modules
     for m in db.rows(con, "SELECT * FROM modules WHERE status != 'archived'"):
-        n = con.execute("SELECT COUNT(*) FROM module_items WHERE module_id=?", (m["id"],)).fetchone()[0]
+        n = con.execute("SELECT COUNT(*) FROM module_items WHERE module_id=? AND tier <= 1", (m["id"],)).fetchone()[0]
         s = con.execute("SELECT COUNT(*) FROM module_items WHERE module_id=? AND shadow=1", (m["id"],)).fetchone()[0]
         if n < 6 or n > 14:
             warns.append(f"module {m['slug']}: {n} expressions (target 8–12)")

@@ -11,7 +11,8 @@
     <span class="chip soft">{{ T("Сложность", "Difficulty") }} {{ m.level or '—' }}/5</span>
     <span class="chip soft">{{ T("Прохождений", "Passes") }}: {{ m.state.finished }}</span>
     {% if m.state.last_rating %}<span class="chip rating-{{ m.state.last_rating }}">{{ m.state.last_rating_label }}</span>{% endif %}
-    <span class="chip soft">{{ T("Выражений", "Expressions") }}: {{ items|length }}</span>
+    <span class="chip soft">{{ T("Выражений", "Expressions") }}: {{ items|length - n_extra }}{% if n_extra %} + {{ n_extra }} {{ T("новых из видео", "more from the video") }}{% endif %}</span>
+    {% if n_locked %}<span class="chip soft muted" title="{{ T('Откроются после первого прохождения: повторные проходы дают новый материал', 'They open after the first pass, so repeat passes bring new material') }}">+{{ n_locked }} {{ T("откроются после 1-го прохождения", "open after the 1st pass") }}</span>{% endif %}
     <span class="chip soft">Anki: {% if cards.synced == 0 %}{{ T("не добавлены", "not added") }}{% elif cards.waiting %}{{ cards.synced }} {{ T("добавлено", "added") }}, {{ cards.waiting }} {{ T("ждут активации", "waiting for activation") }}{% else %}{{ cards.synced }} {{ T("активны", "active") }}{% endif %}</span>
     {% if m.status == 'draft' %}<span class="chip warn">{{ T("требует проверки агентом", "needs agent review") }}</span>{% endif %}
   </div>
@@ -50,6 +51,7 @@
         {% set check_mode = att.mode in ('third', 'review') %}
         <div class="clips {{ 'check-mode' if check_mode }}">
         {% for it in items %}
+          {% if it.tier >= 2 and loop.previtem is defined and loop.previtem.tier < 2 %}<div class="extra-divider">{{ T("Ещё фразы из этого видео", "More phrases from this video") }}</div>{% endif %}
           {% set note = pick(it, "note") %}
           <div class="clip" data-audio="{{ it.audio_url }}" data-expr="{{ it.expression_id }}">
             {% if it.frame_url %}<img class="frame" src="{{ it.frame_url }}" alt="" loading="lazy">{% else %}<div class="frame none"></div>{% endif %}
@@ -83,6 +85,7 @@
         {% set activation = att.mode in ('third', 'review') %}
         <div class="shadows">
         {% for it in items if it.shadow %}
+          {% if it.tier >= 2 and loop.previtem is defined and loop.previtem.tier < 2 %}<div class="extra-divider">{{ T("Ещё фразы из этого видео", "More phrases from this video") }}</div>{% endif %}
           <div class="shadow-item" data-audio="{{ it.audio_url }}">
             {% if activation %}
               <div class="tr big">{{ pick(it, "meaning") }}</div>
@@ -201,6 +204,7 @@
   <summary><b>{{ T("Выражения модуля", "Module expressions") }} ({{ items|length }})</b> <span class="muted small">— {{ T("открывайте после прослушивания", "open after listening") }}</span></summary>
   <table class="tbl">
     {% for it in items %}
+    {% if it.tier >= 2 and loop.previtem is defined and loop.previtem.tier < 2 %}<tr><td colspan="5" class="extra-divider">{{ T("Ещё фразы из этого видео", "More phrases from this video") }}</td></tr>{% endif %}
     <tr><td><button class="btn ghost play-one" data-audio="{{ it.audio_url }}">▶</button></td>
       <td class="hz-cell">{{ it.hanzi }}</td><td class="small">{{ it.pinyin }}</td><td class="small">{{ pick(it, "meaning") }}</td>
       <td><span class="chip soft small">{{ STATUS[it.status] }}</span></td></tr>

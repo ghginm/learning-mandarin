@@ -9,7 +9,7 @@ import json
 import shutil
 import subprocess
 
-from . import config, db, textutil
+from . import config, db, media, textutil
 
 KW = {"type": "object", "properties": {
     "hanzi": {"type": "string"}, "pinyin": {"type": "string"},
@@ -136,7 +136,7 @@ def call_claude(prompt: str, schema: dict, timeout: int = 900) -> dict:
            "--json-schema", json.dumps(schema)]
     if config.get("llm", "model"):
         cmd += ["--model", config.get("llm", "model")]
-    p = subprocess.run(cmd, input=prompt, capture_output=True, text=True, encoding="utf-8", errors="replace",
+    p = subprocess.run(cmd, creationflags=media.NO_WINDOW, input=prompt, capture_output=True, text=True, encoding="utf-8", errors="replace",
                        timeout=timeout, cwd=str(config.CACHE))
     if p.returncode != 0:
         raise RuntimeError(f"claude -p failed ({p.returncode}): {(p.stderr or p.stdout)[-600:]}")
@@ -201,6 +201,9 @@ def _items_from(result_exprs: list[dict], by_id: dict, tr: dict | None = None, l
     return items
 
 
+POOL = 120  # candidates shown to Claude (sorted by heuristic score; useful phrases often rank 50–150)
+
+
 def select(con, video: dict, tr: dict, cands: list[dict], reference: str = "") -> dict:
     n = config.get("content", "expressions_per_video")
     by_id = {c["id"]: c for c in cands}
@@ -209,7 +212,7 @@ def select(con, video: dict, tr: dict, cands: list[dict], reference: str = "") -
            "module": {}, "items": []}
     use_llm = config.get("llm", "enabled")
     if use_llm:
-        pool = [c for c in cands if not c["known_expression"]][:45]
+        pool = [c for c in cands if not c["known_expression"]][:POOL]
         prompt = build_prompt(video, tr, pool, words, exprs, reference)
         try:
             print(f"[enrich] asking Claude to select from {len(pool)} candidates…", flush=True)
@@ -297,3 +300,97 @@ def translate_selection(sel: dict) -> None:
     if conv:
         conv["goal_en"] = res.get("goal_en", "")
         conv["topic_en"] = res.get("topic_en", "")
+
+
+# ------------------------------------------------------ extra phrases ---
+# A second wave per module: 5–6 more phrases (up to 8 if more are genuinely important) that open after the
+# first pass, so repeat passes bring new material instead of only the same 10 phrases.
+
+EXTRA_SCHEMA = {
+    "type": "object",
+    "properties": {"expressions": SCHEMA["properties"]["expressions"]},
+    "required": ["expressions"],
+}
+
+EXTRA_INSTRUCTIONS = """You are adding a SECOND WAVE of phrases to an existing study module built from a Mandarin comprehensible-input video.
+Learner: native {native} speaker, reads English; level: {level}. The learner has already studied the module's core phrases (below);
+the extra phrases open on the second pass through the same video.
+
+Video: "{title}" ({author}).
+
+TASK: choose {n_lo}–{n_mid} more candidates; choose up to {n_hi} only if there really are more phrases that are
+important for everyday life. Priority:
+1. everyday actions, states and needs central to the video's topic that the core set MISSED (e.g. in a morning
+   routine: washing the face, lying in bed, being thirsty — "我会洗脸", "我躺在床上", "我很渴");
+2. phrases with high-frequency words not covered yet (就是, 比较, 当然, 准备, 一般, 之前, 更, 好像…);
+3. useful questions/answers and reusable constructions.
+Must NOT repeat or nearly repeat a core phrase or a known expression (a shorter/longer variant of the same sentence
+counts as a repeat). Same quality rules as the core set:
+- short, complete, natural sentences one can SAY; ≤ ~20 characters; 0–3 new words;
+- never: dangling words after a comma, stutters, bare subordinate clauses, bare nouns, two glued sentences
+  (unless trimmed), filler about the channel ("我们下个视频见", "你的大脑会自动学习");
+- prefer the cleanest of several overlapping variants; never add "……".
+TRIMMING: if a candidate has one good complete sentence plus extra material, set trim_to to the exact contiguous
+part of the ASR text to keep; hanzi/pinyin/meanings then describe only that part. Otherwise trim_to = "".
+
+For each chosen candidate (same fields as the core set):
+- hanzi: candidate text with ONLY obvious ASR errors fixed; simplified; natural punctuation; no paraphrasing.
+- pinyin: tone marks, words separated by spaces, capitalised, punctuation kept; citation tones; polyphones right.
+- meaning_ru / meaning_en; note_ru (≤ 90 chars, "" if nothing) and note_en; key_words: 1–4 words.
+- shadow: true for at most 2 phrases best for shadowing.
+- situation_ru / situation_en: only for 1–2 very reusable phrases, "" for the rest.
+
+Core phrases of this module (already studied — don't repeat):
+{core}
+
+Learner's known expressions from other modules (don't repeat):
+{known_exprs}
+
+Learner's known words: {known_words}
+
+FULL TRANSCRIPT:
+{transcript}
+
+CANDIDATES (id [clip length] ×times-in-video text | new words):
+{candidates}
+"""
+
+
+def _overlaps(a: str, b: str) -> bool:
+    return bool(a and b) and (a in b or b in a)
+
+
+def select_extras(con, video: dict, tr: dict, cands: list[dict], sel: dict, log=print) -> list[dict]:
+    """Second-wave phrases for a module (not yet refined against the audio)."""
+    if not config.get("llm", "enabled"):
+        return []
+    by_id = {c["id"]: c for c in cands}
+    words, exprs = known_lists(con, video.get("id"))
+    core = [it["hanzi"] for it in sel["items"]]
+    taken = {textutil.norm(h) for h in core} | {textutil.norm(e) for e in exprs}
+    used_ids = {it.get("candidate_id") for it in sel["items"]}
+    pool = [c for c in cands if c["id"] not in used_ids
+            and not any(_overlaps(textutil.norm(c["text"]), t) for t in taken if len(t) >= 2)][:150]
+    if not pool:
+        return []
+    lines = [f"[{_fmt_t(s['start'])}] {s['text']}" for s in tr["segments"]]
+    cl = [f"{c['id']} [{c['clip_end'] - c['clip_start']:.1f}s] ×{c['count']} {c['text']}"
+          + (f" | new: {' '.join(c['new_words'])}" if c.get("new_words") else "") for c in pool]
+    prompt = EXTRA_INSTRUCTIONS.format(
+        native=config.get("learner", "native_language") or "English", level=config.get("learner", "level"),
+        title=video.get("title") or "", author=video.get("author") or "", n_lo=5, n_mid=6, n_hi=8,
+        core="\n".join(f"- {h}" for h in core), known_exprs="、".join(exprs[-250:]) or "(none)",
+        known_words="、".join(words[:600]) or "(none)", transcript="\n".join(lines)[:20000], candidates="\n".join(cl))
+    log(f"[extras] asking Claude for extra phrases from {len(pool)} candidates…")
+    res = call_claude(prompt, EXTRA_SCHEMA)
+    items = _items_from(res.get("expressions") or [], by_id, tr, log=log)
+    # final guard against near-duplicates (also among the extras themselves)
+    out = []
+    for it in items:
+        k = textutil.norm(it["hanzi"])
+        if any(_overlaps(k, t) for t in taken if len(t) >= 3):
+            log(f"[extras] skipped near-duplicate: {it['hanzi']}")
+            continue
+        taken.add(k)
+        out.append(it)
+    return out[:8]

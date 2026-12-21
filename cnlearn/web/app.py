@@ -13,7 +13,7 @@ from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, Redirect
 from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
 
-from .. import anki, config, db, i18n, listen, prompts, study
+from .. import anki, config, db, grammar, i18n, listen, prompts, study
 from ..i18n import tr
 
 HERE = Path(__file__).parent
@@ -151,7 +151,10 @@ def module_page(request: Request, module_id: int, step: str | None = None):
                         "ORDER BY mv.position", (module_id,))
     for v in videos:
         v["yt"] = v["key"][3:] if v["key"].startswith("yt:") else None
-    items = module_items(c, module_id)
+    all_items = module_items(c, module_id)
+    extras_open = study.extras_open(c, module_id)
+    items = [i for i in all_items if i["tier"] <= 1 or extras_open]  # extras open after the first pass
+    n_locked = len(all_items) - len(items)
     att = m["state"]["active"]
     steps = []
     checks = {}
@@ -183,6 +186,7 @@ def module_page(request: Request, module_id: int, step: str | None = None):
     cards = anki.module_card_state(c, module_id)
     rec_after = study.recommend(c) if request.query_params.get("finished") else None
     return render(request, "module.html", m=m, videos=videos, items=items, att=att, steps=steps, checks=checks,
+                  n_locked=n_locked, n_extra=sum(1 for i in items if i["tier"] >= 2),
                   history=history, cards=cards, rec_after=rec_after, active="modules")
 
 
@@ -262,7 +266,7 @@ def speak_page(request: Request, modules: str | None = None, attempt: int | None
     conv_id = prompts.start_session(c, ids) if p["prompt"] else None
     history = db.rows(c, "SELECT * FROM conversations WHERE completed_at IS NOT NULL ORDER BY completed_at DESC LIMIT 10")
     mods = study.modules_with_state(c)
-    return render(request, "speak.html", p=p, conv_id=conv_id, history=history, attempt=attempt,
+    return render(request, "speak.html", active="extra", p=p, conv_id=conv_id, history=history, attempt=attempt,
                   week_done=len(study.conversations_this_week(c)), mods=[m for m in mods if m["state"]["finished"]],
                   selected=p["module_ids"], due=study.conversation_due(c, mods))
 
@@ -281,21 +285,56 @@ def speak_complete(conv_id: int, minutes: int = Form(10), self_rating: str = For
 
 # ----------------------------------------------------------- library ---
 
+# ------------------------------------------------------------ extras ---
+
+@app.get("/extra", response_class=HTMLResponse)
+def extra_page(request: Request):
+    """Hub for optional activities: conversation practice, background listening, grammar map."""
+    c = con()
+    mods = study.modules_with_state(c)
+    gm = grammar.grammar_map(c)
+    return render(request, "extra.html", mods_done=sum(1 for m in mods if m["state"]["finished"]),
+                  week_done=len(study.conversations_this_week(c)), due=study.conversation_due(c, mods),
+                  n_listen=len(listen.modules(c)), gm_met=sum(1 for g in gm if g["met"]), gm_total=len(gm))
+
+
+# ------------------------------------------------------- grammar map ---
+
+@app.get("/grammar", response_class=HTMLResponse)
+def grammar_page(request: Request):
+    i18n.set_lang(request.cookies.get("lang"))
+    gm = grammar.grammar_map(con())
+    for g in gm:
+        for e in g["met"] + g["upcoming"]:
+            e["audio_url"] = "/media/" + e["audio_path"].split("/", 1)[1] if e.get("audio_path") else None
+    levels = [(lv, [g for g in gm if g["level"] == lv]) for lv in ("A1", "A2", "B1")]
+    return render(request, "grammar.html", active="progress", levels=levels,
+                  n_met=sum(1 for g in gm if g["met"]), n_total=len(gm),
+                  max_met=max([len(g["met"]) for g in gm] + [1]))
+
+
 # ------------------------------------------------- background listening ---
 
 @app.get("/listen", response_class=HTMLResponse)
-def listen_page(request: Request, mode: str = "zh-en-zh"):
+def listen_page(request: Request, mode: str = "zh-en-zh", module: int | None = None):
     mode = mode if mode in listen.MODES else listen.MODES[0]
-    t = listen.track(db.connect(), mode)
-    return render(request, "listen.html", mode=mode, t=t)
+    c = con()
+    mods = listen.modules(c)
+    for m in mods:
+        m["d"] = {"title_en": m["title_en"]}
+    ids = [m["id"] for m in mods]
+    if module not in ids:  # default: the most recently finished module
+        module = max(mods, key=lambda m: m["finished_at"] or "")["id"] if mods else None
+    t = listen.track(c, module, mode) if module else None
+    return render(request, "listen.html", active="extra", mode=mode, t=t, mods=mods, cur=module)
 
 
-@app.get("/listen/{mode}.mp3")
-def listen_audio(mode: str):
-    t = listen.track(db.connect(), mode)
+@app.get("/listen/{module_id}/{mode}.mp3")
+def listen_audio(module_id: int, mode: str):
+    t = listen.track(con(), module_id, mode)
     if not t:
         raise HTTPException(404)
-    return FileResponse(t["mp3"], media_type="audio/mpeg", filename=f"chinese-background-{t['mode']}.mp3",
+    return FileResponse(t["mp3"], media_type="audio/mpeg", filename=f"chinese-m{module_id}-{t['mode']}.mp3",
                         content_disposition_type="inline", headers={"Cache-Control": "no-cache"})
 
 

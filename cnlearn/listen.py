@@ -1,17 +1,16 @@
-"""Background listening track: one MP3 of phrases from finished modules, for passive review (drawing, commuting).
+"""Background listening tracks: one MP3 per finished module, for passive review (drawing, commuting).
 
 Optional extra, not part of the study workflow: nothing here writes attempts or progress.
 
 Per phrase:  zh-en-zh: original clip → pause → English translation (Windows voice) → clip again → pause
              zh-zh:    original clip → pause → clip again → pause
 The Chinese is always the original speech from the video; only the English hint is synthetic (offline SAPI voice).
-Phrases already "familiar" in Anki appear less often. The track is rebuilt only when its inputs change.
+Phrases follow the video order. A track is rebuilt only when its inputs change (e.g. extra phrases opened).
 """
 from __future__ import annotations
 
 import hashlib
 import json
-import random
 import subprocess
 import tempfile
 from pathlib import Path
@@ -27,17 +26,28 @@ PAUSE_INNER = 0.5
 PAUSE_AFTER = 2.0
 
 
-def items(con) -> list[dict]:
-    """Expressions of modules with at least one finished pass (each expression once, its introducing clip)."""
+def modules(con) -> list[dict]:
+    """Finished modules (at least one finished pass) in study order, each with its phrase count."""
+    return db.rows(con, """
+        SELECT m.id, m.seq, m.title, json_extract(m.data, '$.title_en') title_en,
+               (SELECT MAX(finished_at) FROM attempts a WHERE a.module_id = m.id) finished_at,
+               (SELECT COUNT(*) FROM module_items mi JOIN clips c ON c.id = mi.clip_id
+                 WHERE mi.module_id = m.id AND c.audio_path IS NOT NULL) n_phrases
+        FROM modules m
+        WHERE m.id IN (SELECT module_id FROM attempts WHERE finished_at IS NOT NULL)
+        ORDER BY m.seq""")
+
+
+def items(con, module_id: int) -> list[dict]:
+    """Phrases of one finished module in video order (core and opened extra phrases)."""
     rows = db.rows(con, """
-        SELECT e.id, e.hanzi, e.pinyin, e.meaning_en, e.meaning_ru, e.status, c.audio_path, m.title module
+        SELECT e.id, e.hanzi, e.pinyin, e.meaning_en, e.meaning_ru, e.status, c.audio_path
         FROM module_items mi
-        JOIN modules m ON m.id = mi.module_id
         JOIN expressions e ON e.id = mi.expression_id
         JOIN clips c ON c.id = mi.clip_id
-        WHERE mi.module_id IN (SELECT module_id FROM attempts WHERE finished_at IS NOT NULL)
-          AND c.audio_path IS NOT NULL
-        ORDER BY m.seq, mi.position""")
+        WHERE mi.module_id = ? AND c.audio_path IS NOT NULL
+          AND mi.module_id IN (SELECT module_id FROM attempts WHERE finished_at IS NOT NULL)
+        ORDER BY mi.tier, mi.position""", (module_id,))
     seen, out = set(), []
     for r in rows:
         if r["id"] in seen or not (config.DATA / r["audio_path"]).exists():
@@ -48,7 +58,7 @@ def items(con) -> list[dict]:
 
 
 def _pcm(path: Path) -> bytes:
-    p = subprocess.run([media.ffmpeg(), "-v", "error", "-nostdin", "-i", str(path), "-ac", "1", "-ar", str(SR),
+    p = subprocess.run(creationflags=media.NO_WINDOW, args=[media.ffmpeg(), "-v", "error", "-nostdin", "-i", str(path), "-ac", "1", "-ar", str(SR),
                         "-f", "s16le", "-"], capture_output=True, check=True)
     return p.stdout
 
@@ -75,7 +85,7 @@ def _tts(texts: list[str]) -> dict[str, Path]:
                 f"$items = Get-Content -Raw -Encoding UTF8 '{spec}' | ConvertFrom-Json;"
                 "foreach ($i in $items) { $s.SetOutputToWaveFile($i.path); $s.Speak($i.text) };"
                 "$s.SetOutputToNull()")
-            subprocess.run(["powershell", "-NoProfile", "-NonInteractive", "-Command", script],
+            subprocess.run(creationflags=media.NO_WINDOW, args=["powershell", "-NoProfile", "-NonInteractive", "-Command", script],
                            capture_output=True, check=True, timeout=600)
     return {t: p for t, p in paths.items() if p.exists()}
 
@@ -85,31 +95,28 @@ def _clean_meaning(text: str) -> str:
 
 
 def _key(its: list[dict], mode: str) -> str:
-    h = hashlib.sha1(mode.encode())
+    h = hashlib.sha1(f"v3:{mode}".encode())
     for it in its:
         p = config.DATA / it["audio_path"]
         h.update(f"{it['id']}:{it['status']}:{it['meaning_en']}:{p.stat().st_size}:{int(p.stat().st_mtime)}".encode())
     return h.hexdigest()[:12]
 
 
-def track(con, mode: str = "zh-en-zh", rebuild: bool = False) -> dict | None:
-    """Build (if needed) and describe the background track: {"mp3": Path, "items": [...with t0/t1], "minutes"}."""
+def track(con, module_id: int, mode: str = "zh-en-zh", rebuild: bool = False) -> dict | None:
+    """Build (if needed) and describe one module's track: {"mp3": Path, "items": [...with t0/t1], "minutes"}."""
     mode = mode if mode in MODES else MODES[0]
-    its = items(con)
+    its = items(con, module_id)
     if not its:
         return None
     OUT.mkdir(parents=True, exist_ok=True)
     key = _key(its, mode)
-    mp3, meta = OUT / f"background_{mode}.mp3", OUT / f"background_{mode}.json"
+    mp3, meta = OUT / f"m{module_id}_{mode}.mp3", OUT / f"m{module_id}_{mode}.json"
     if not rebuild and mp3.exists() and meta.exists():
         m = json.loads(meta.read_text(encoding="utf-8"))
         if m.get("key") == key:
             return {**m, "mp3": mp3}
 
-    rnd = random.Random(key)
-    # familiar phrases (Anki interval ≥ 21 days) come up less often; the rest every time
-    order = [it for it in its if it["status"] != "familiar" or rnd.random() < 0.4]
-    rnd.shuffle(order)
+    order = its  # video order: the phrases follow the story of the episode
     hints = _tts([_clean_meaning(it["meaning_en"]) for it in order if it["meaning_en"]]) if mode == "zh-en-zh" else {}
 
     pcm, listing = bytearray(), []
@@ -128,11 +135,11 @@ def track(con, mode: str = "zh-en-zh", rebuild: bool = False) -> dict | None:
         raw = Path(d) / "track.pcm"
         raw.write_bytes(bytes(pcm))
         tmp = mp3.with_suffix(".tmp.mp3")
-        subprocess.run([media.ffmpeg(), "-v", "error", "-nostdin", "-y", "-f", "s16le", "-ar", str(SR), "-ac", "1",
+        subprocess.run(creationflags=media.NO_WINDOW, args=[media.ffmpeg(), "-v", "error", "-nostdin", "-y", "-f", "s16le", "-ar", str(SR), "-ac", "1",
                         "-i", str(raw), "-codec:a", "libmp3lame", "-b:a", "64k", str(tmp)], check=True,
                        capture_output=True)
         tmp.replace(mp3)
-    m = {"key": key, "mode": mode, "items": listing, "minutes": round(len(pcm) / 2 / SR / 60, 1),
+    m = {"key": key, "mode": mode, "module_id": module_id, "items": listing, "minutes": round(len(pcm) / 2 / SR / 60, 1),
          "n_phrases": len(listing)}
     meta.write_text(json.dumps(m, ensure_ascii=False), encoding="utf-8")
     return {**m, "mp3": mp3}

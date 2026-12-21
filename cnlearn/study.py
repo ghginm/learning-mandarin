@@ -185,18 +185,53 @@ def suggested_mode(n_finished: int) -> str:
     return ["first", "second", "third"][n_finished] if n_finished < 3 else "review"
 
 
+# Extra phrases (module_items.tier = 2) open once the module has a finished pass: the first pass stays light,
+# repeat passes bring new material. SQL condition "this module item is open":
+ITEM_OPEN = ("(mi.tier <= 1 AND EXISTS (SELECT 1 FROM attempts a WHERE a.module_id = mi.module_id)) OR "
+             "(mi.tier >= 2 AND EXISTS (SELECT 1 FROM attempts a WHERE a.module_id = mi.module_id "
+             "AND a.finished_at IS NOT NULL AND a.abandoned = 0))")
+
+
+def extras_open(con, module_id: int) -> bool:
+    return bool(con.execute("SELECT 1 FROM attempts WHERE module_id=? AND finished_at IS NOT NULL AND abandoned=0",
+                            (module_id,)).fetchone())
+
+
+def _mark_seen(con, module_id: int) -> None:
+    """Expressions/words of the module's open items count as met (status introduced)."""
+    con.execute(f"UPDATE expressions SET first_seen_at=? WHERE first_seen_at IS NULL AND id IN "
+                f"(SELECT expression_id FROM module_items mi WHERE mi.module_id=? AND ({ITEM_OPEN}))",
+                (db.now(), module_id))
+    con.execute(f"UPDATE words SET first_seen_at=? WHERE first_seen_at IS NULL AND id IN (SELECT ew.word_id FROM "
+                f"expression_words ew JOIN module_items mi ON mi.expression_id=ew.expression_id "
+                f"WHERE mi.module_id=? AND ({ITEM_OPEN}))", (db.now(), module_id))
+    con.commit()
+
+
+def unlock_extras(con, module_id: int) -> int:
+    """Open the module's extra phrases if it is past its first pass: mark them met, activate their Anki cards."""
+    if not extras_open(con, module_id) or not con.execute(
+            "SELECT 1 FROM module_items WHERE module_id=? AND tier >= 2", (module_id,)).fetchone():
+        return 0
+    _mark_seen(con, module_id)
+    from . import anki
+    anki.update_statuses(con)
+    try:
+        if anki.available():
+            return anki.activate_module(con, module_id)
+    except Exception as e:  # never block studying because of Anki
+        print(f"[anki] activation skipped: {e}")
+    return 0
+
+
 def start_attempt(con, module_id: int, mode: str | None = None) -> int:
     act = active_attempt(con, module_id)
     if act:
         return act["id"]
     mode = mode or suggested_mode(len(finished_attempts(con, module_id)))
     cur = con.execute("INSERT INTO attempts(module_id,mode,started_at) VALUES(?,?,?)", (module_id, mode, db.now()))
-    con.execute("UPDATE expressions SET first_seen_at=? WHERE first_seen_at IS NULL AND id IN "
-                "(SELECT expression_id FROM module_items WHERE module_id=?)", (db.now(), module_id))
-    con.execute("UPDATE words SET first_seen_at=? WHERE first_seen_at IS NULL AND id IN (SELECT ew.word_id FROM "
-                "expression_words ew JOIN module_items mi ON mi.expression_id=ew.expression_id WHERE mi.module_id=?)",
-                (db.now(), module_id))
     con.commit()
+    _mark_seen(con, module_id)
     from . import anki
     anki.update_statuses(con)
     try:
@@ -227,6 +262,9 @@ def finish_attempt(con, attempt_id: int, rating: str, notes: str = "") -> None:
     con.execute("UPDATE attempts SET finished_at=?, rating=?, notes=? WHERE id=?",
                 (db.now(), rating if rating in RATINGS else None, notes or None, attempt_id))
     con.commit()
+    mid = con.execute("SELECT module_id FROM attempts WHERE id=?", (attempt_id,)).fetchone()
+    if mid:
+        unlock_extras(con, mid[0])
 
 
 def abandon_attempt(con, attempt_id: int) -> None:

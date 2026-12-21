@@ -76,7 +76,9 @@ def build(con, video_id: int) -> int:
 
     out_dir = config.MEDIA / sources.safe_key(video["key"])
     keep_expr_ids = []
-    for pos, it in enumerate(sel["items"]):
+    # core phrases (tier 1) + second-wave phrases that open after the first pass (tier 2)
+    tiered = [(1, it) for it in sel["items"]] + [(2, it) for it in sel.get("extra_items") or []]
+    for pos, (tier, it) in enumerate(tiered):
         hanzi = textutil.simplified(it["hanzi"]).strip()
         key = textutil.norm(hanzi)
         if not key:
@@ -135,10 +137,12 @@ def build(con, video_id: int) -> int:
         if it.get("verify"):
             con.execute("UPDATE clips SET verify_sim=? WHERE id=?", (it["verify"].get("sim"), clip_id))
         con.execute(
-            "INSERT INTO module_items(module_id,expression_id,clip_id,position,shadow,situation,is_new) "
-            "VALUES(?,?,?,?,?,?,?) ON CONFLICT(module_id,expression_id) DO UPDATE SET clip_id=excluded.clip_id, "
-            "position=excluded.position, shadow=excluded.shadow, situation=excluded.situation, is_new=excluded.is_new",
-            (mod_id, ex_id, clip_id, pos, int(bool(it.get("shadow"))), int(bool(it.get("situation_ru"))), is_new))
+            "INSERT INTO module_items(module_id,expression_id,clip_id,position,shadow,situation,is_new,tier) "
+            "VALUES(?,?,?,?,?,?,?,?) ON CONFLICT(module_id,expression_id) DO UPDATE SET clip_id=excluded.clip_id, "
+            "position=excluded.position, shadow=excluded.shadow, situation=excluded.situation, "
+            "is_new=excluded.is_new, tier=excluded.tier",
+            (mod_id, ex_id, clip_id, pos, int(bool(it.get("shadow"))), int(bool(it.get("situation_ru"))), is_new,
+             tier))
 
         # vocabulary: key words (with meanings) + every segmented word (for novelty tracking)
         kws = {k["hanzi"]: k for k in it.get("key_words") or [] if k.get("hanzi")}
@@ -162,6 +166,8 @@ def build(con, video_id: int) -> int:
     prune_unused(con)
     con.commit()
     sources.set_status(con, video_id, "built", f"module {mod_id}, {len(keep_expr_ids)} expressions")
+    from . import study
+    study.unlock_extras(con, mod_id)  # module already past its first pass → extras open right away
     return mod_id
 
 

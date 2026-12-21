@@ -72,6 +72,8 @@ All commands: `cn <command>` (`cn.cmd` in the project root; `cn.exe` in the venv
 | Update STATUS.md | `cn status --write` |
 | Current conversation prompt | `cn prompt` |
 | Add English texts to modules (EN mode) | `cn translate [video_id] [--force]` |
+| Add second-wave phrases to built modules | `cn extras [video_id] [--force]` (part of `cn prepare` for new ones) |
+| Tag expressions with grammar constructions | `cn grammar [--force]` (runs after `cn prepare` too) |
 
 The same operations are available in the dashboard → Library (run as background jobs; the log is shown on the job
 page).
@@ -91,7 +93,13 @@ page).
 5. **Selection and enrichment** (`enrich.py`): `claude -p` (headless Claude Code, no API key) picks 8–12 phrases,
    fixes only obvious ASR errors, adds pinyin, ru/en translations, short notes, key words, situations for "how do
    you say it" cards, constructions and conversation context. If the CLI is unavailable — heuristic selection,
-   the module is marked `draft` (needs agent review).
+   the module is marked `draft` (needs agent review). Claude sees the top 120 candidates by score (useful everyday
+   phrases often rank 50–150).
+5a. **Second wave** (`enrich.select_extras`, `pipeline.add_extras`): 5–6 extra phrases (up to 8 if more are
+   genuinely important everyday phrases the core set missed), verified like the core ones, stored as
+   `selection.json → extra_items`, built as `module_items.tier = 2`. They open after the module's first finished
+   pass (`study.ITEM_OPEN`, `unlock_extras`): shown on the module page under "More phrases from this video", marked
+   met, Anki cards activated — repeat passes bring new material instead of only the same core phrases.
 6. **Boundary check** (`asr.refine_items`): every clip is recognised again and compared by syllables (toneless);
    a cut syllable widens the boundary, a neighbour's syllable that crept in narrows it. Similarity < 0.5 →
    re-check with ±1.5 s of context (guards against Whisper hallucinations on short clips); if still not heard,
@@ -161,10 +169,20 @@ Unsuitable videos: status `skipped` (button in the library). Record the decision
   (a beginner can't follow free Chinese); 2 — simple Chinese on known material, each sentence translated until
   the learner copes; 3 — free conversation in Chinese with hints.
 
+- **Extras** (page `/extra`, one header tab): hub for the optional activities below plus conversation practice
+  (which is also offered inside a module's Speak step and on the home page when due).
+- **Grammar map** (`grammar.py`, page `/grammar`, linked from Progress and Extras): a fixed catalogue of ~55 A1–A2
+  (+ a few B1) constructions following the Chinese Grammar Wiki; `expressions.grammar` holds the catalogue ids
+  each expression demonstrates (tagged by `claude -p`). Shows how many examples of each construction the learner
+  has met (module started) and how many wait in prepared modules. Not a grammar course: while the learner is a
+  beginner it only collects evidence; later grammar is studied on these familiar examples. When adding a
+  construction to `CATALOGUE`, re-tag with `cn grammar --force` (tags are not history, re-tagging is safe).
 - **Background listening** (`listen.py`, page `/listen`): optional extra, not part of the workflow and not
-  recorded anywhere. One looping MP3 of the phrases of finished modules: original clip → 2 s pause → English
-  translation (offline Windows SAPI voice — the only synthetic speech, and never Chinese) → clip again; or
-  Chinese only ×2. Familiar expressions appear less often. Cached by a key of its inputs.
+  recorded anywhere. One looping MP3 per finished module (the learner picks the track, listed in study order;
+  a long all-in-one track was rejected): original clip → 2 s pause → English translation (offline Windows SAPI
+  voice — the only synthetic speech, and never Chinese) → clip again; or Chinese only ×2. Phrases in video order.
+  Cached by a key of its inputs (`data/listen/m<module>_<mode>.mp3`). The page lists the track's phrases,
+  highlights the current one and seeks on click.
 
 ## Common problems
 
@@ -199,3 +217,9 @@ Unsuitable videos: status `skipped` (button in the library). Record the decision
   (`apad`), Anki media names with a content fingerprint, the old file deleted on replacement.
 - Bilingual dashboard (RU/EN switch); repository and docs in English, personal settings in git-ignored
   `config.local.toml` / `CLAUDE.local.md`.
+- Grammar map: implicit learning from input can miss structure (meaning is extracted from known words, word order
+  and particles go unnoticed). Plan: input first, then systematise grammar on the learner's own familiar phrases,
+  then practise transfer (conversation stage 3). The map collects the evidence from day one.
+- Second wave of phrases: core selection covered only ~5–7% of a video's clauses and missed central everyday
+  phrases (EP01: 洗脸, 躺在床上, 很渴) — partly because Claude saw only the top 45 candidates. Pool raised to 120;
+  5–8 extra phrases per video open after the first pass, so the load grows with the learner's pace.

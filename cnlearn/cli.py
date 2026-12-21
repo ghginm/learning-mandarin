@@ -105,6 +105,38 @@ def cmd_verify(a):
         anki.sync_notes(con, mid)
 
 
+def cmd_extras(a):
+    """Add second-wave phrases (open after the first pass) to built modules that don't have them yet."""
+    from . import anki, build, enrich, grammar, pipeline, sources
+    con = _con()
+    vids = db.rows(con, "SELECT * FROM videos WHERE status='built'" + (" AND id=?" if a.video_id else "")
+                   + " ORDER BY sort_key", (int(a.video_id),) if a.video_id else ())
+    for v in vids:
+        path = build.selection_path(v["key"])
+        sel = json.loads(path.read_text(encoding="utf-8"))
+        if sel.get("extra_items") and not a.force:
+            print(f"{v['title']}: has {len(sel['extra_items'])} extras, skipped (--force to redo)")
+            continue
+        print(f"=== {v['title']}")
+        tr = json.loads((config.TRANSCRIPTS / f"{sources.safe_key(v['key'])}.json").read_text(encoding="utf-8"))
+        cj = json.loads((path.parent / "candidates.json").read_text(encoding="utf-8"))
+        cj = cj.get("candidates", cj) if isinstance(cj, dict) else cj
+        if not pipeline.add_extras(con, v, tr, cj, sel, sources.media_file(v)):
+            continue
+        path.write_text(json.dumps(sel, ensure_ascii=False, indent=1), encoding="utf-8")
+        mid = build.build(con, v["id"])
+        grammar.tag(con)
+        if anki.available():
+            anki.sync_notes(con, mid)
+
+
+def cmd_grammar(a):
+    """Tag expressions with grammar constructions (grammar map); --force re-tags all."""
+    from . import grammar
+    con = _con()
+    print(f"tagged: {grammar.tag(con, force=a.force)}")
+
+
 def cmd_translate(a):
     """Backfill English texts (summary, notes, patterns, conversation) for the dashboard's EN mode."""
     from . import build, enrich
@@ -253,6 +285,10 @@ def main(argv=None):
     s = sub.add_parser("translate", help="add English texts to built modules (dashboard EN mode)")
     s.add_argument("video_id", nargs="?"); s.add_argument("--force", action="store_true")
     s.set_defaults(f=cmd_translate)
+    s = sub.add_parser("extras", help="add second-wave phrases (open after the 1st pass) to built modules")
+    s.add_argument("video_id", nargs="?"); s.add_argument("--force", action="store_true"); s.set_defaults(f=cmd_extras)
+    s = sub.add_parser("grammar", help="tag expressions with grammar constructions for the grammar map")
+    s.add_argument("--force", action="store_true"); s.set_defaults(f=cmd_grammar)
 
     s = sub.add_parser("anki", help="sync | status | refresh | ankiweb | activate")
     s.add_argument("action", choices=["sync", "status", "refresh", "ankiweb", "activate"])

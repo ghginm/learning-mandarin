@@ -93,7 +93,7 @@ def build(con, module_ids: list[int] | None = None) -> dict:
     for m in chosen:
         conf_ids = _confident(con, m["id"])
         items = db.rows(con, "SELECT e.* FROM module_items mi JOIN expressions e ON e.id=mi.expression_id "
-                             "WHERE mi.module_id=? ORDER BY mi.position", (m["id"],))
+                             "WHERE mi.module_id=? AND e.status != 'new' ORDER BY mi.position", (m["id"],))
         for e in items:
             (confident if e["id"] in conf_ids else introduced).append(e)
         for p in m["d"].get("patterns") or []:
