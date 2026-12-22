@@ -1,10 +1,13 @@
 """Local Learning Dashboard (FastAPI + Jinja2, no build step)."""
 from __future__ import annotations
 
+import asyncio
+import hmac
 import json
 import os
 import subprocess
 import sys
+import time
 from pathlib import Path
 from urllib.parse import quote
 
@@ -13,7 +16,7 @@ from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, Redirect
 from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
 
-from .. import anki, config, db, grammar, i18n, listen, prompts, slides, study
+from .. import anki, config, db, grammar, i18n, listen, myphrases, prompts, slides, study
 from ..i18n import tr
 
 HERE = Path(__file__).parent
@@ -23,13 +26,74 @@ app.mount("/media", StaticFiles(directory=config.MEDIA), name="media")
 templates = Jinja2Templates(directory=HERE / "templates")
 templates.env.globals.update(MODES=study.MODES, RATINGS=study.RATINGS, STEP_NAMES=study.STEP_NAMES,
                              MODE_HINT=study.MODE_HINT, STATUS=study.STATUS, cfg=config.settings(),
-                             T=tr, pick=i18n.pick, lang=i18n.lang, mtitle=study.title)
+                             T=tr, pick=i18n.pick, lang=i18n.lang, mtitle=study.title,
+                             REMOTE=config.get("server", "role") == "remote",
+                             SITE_URL=config.get("server", "role") != "remote" and config.get("remote", "url"))
+
+MAINTENANCE = config.DATA / "MAINTENANCE"  # present while the PC syncs with the hosted copy (remote.py)
+PUBLIC = ("/login", "/static/", "/health", "/lang/")
+
+
+def _auth_token() -> str | None:
+    """Cookie value proving the login (derived from the password: changing the password logs everyone out)."""
+    pw = config.get("server", "password")
+    return hmac.new(pw.encode(), b"cnlearn-login", "sha256").hexdigest() if pw else None
+
+
+def _maintenance_page(post: bool) -> HTMLResponse:
+    msg = (tr("Сайт синхронизируется с компьютером. Данные этой формы не сохранились — вернитесь назад и "
+              "отправьте её ещё раз через минуту.", "The site is syncing with the computer. This form was not saved — "
+              "go back and submit it again in a minute.") if post else
+           tr("Сайт синхронизируется с компьютером, это займёт около минуты. Страница обновится сама.",
+              "The site is syncing with the computer; this takes about a minute. The page will reload by itself."))
+    refresh = "" if post else '<meta http-equiv="refresh" content="15">'
+    return HTMLResponse(f'<!DOCTYPE html><html><head><meta charset="utf-8"><meta name="viewport" '
+                        f'content="width=device-width, initial-scale=1">{refresh}<link rel="stylesheet" '
+                        f'href="/static/app.css"></head><body><main class="wrap"><div class="card" '
+                        f'style="margin-top:40px"><h3>中文 · {tr("Синхронизация", "Syncing")}</h3><p>{msg}</p>'
+                        f'</div></main></body></html>', status_code=503, headers={"Retry-After": "30"})
 
 
 @app.middleware("http")
-async def _lang_mw(request: Request, call_next):
+async def _gate(request: Request, call_next):
     i18n.set_lang(request.cookies.get("lang"))
-    return await call_next(request)
+    path = request.url.path
+    if MAINTENANCE.exists() and not path.startswith(("/static/", "/health")):
+        return _maintenance_page(request.method != "GET")
+    tok = _auth_token()
+    if tok and not path.startswith(PUBLIC) and not hmac.compare_digest(request.cookies.get("auth", ""), tok):
+        if request.method == "GET":
+            nxt = path + (f"?{request.url.query}" if request.url.query else "")
+            return RedirectResponse(f"/login?next={quote(nxt)}", status_code=303)
+        return JSONResponse({"error": "login required"}, status_code=401)
+    t0 = time.monotonic()
+    resp = await call_next(request)
+    dt = time.monotonic() - t0
+    if dt > 1.5:
+        print(f"[slow] {request.method} {path} {dt:.1f}s", flush=True)
+    return resp
+
+
+@app.get("/login", response_class=HTMLResponse)
+def login_page(request: Request, next: str = "/", bad: int = 0):
+    return render(request, "login.html", next=next, bad=bad, active="")
+
+
+@app.post("/login")
+async def login(request: Request, password: str = Form(...), next: str = Form("/")):
+    tok = _auth_token()
+    dest = next if next.startswith("/") and not next.startswith("//") else "/"
+    if not tok or not hmac.compare_digest(_auth_token_for(password), tok):
+        await asyncio.sleep(1.5)  # slows down guessing
+        return RedirectResponse(f"/login?bad=1&next={quote(dest)}", status_code=303)
+    resp = RedirectResponse(dest, status_code=303)
+    secure = request.headers.get("x-forwarded-proto", request.url.scheme) == "https"
+    resp.set_cookie("auth", tok, max_age=365 * 86400, httponly=True, samesite="lax", secure=secure)
+    return resp
+
+
+def _auth_token_for(password: str) -> str:
+    return hmac.new(password.encode(), b"cnlearn-login", "sha256").hexdigest()
 
 
 @app.get("/lang/{code}")
@@ -297,7 +361,73 @@ def extra_page(request: Request):
     gm = grammar.grammar_map(c)
     return render(request, "extra.html", mods_done=sum(1 for m in mods if m["state"]["finished"]),
                   week_done=len(study.conversations_this_week(c)), due=study.conversation_due(c, mods),
-                  n_listen=len(listen.modules(c)), gm_met=sum(1 for g in gm if g["met"]), gm_total=len(gm))
+                  n_listen=len(listen.modules(c)), phrase_sets=myphrases.sets(c), gm_met=sum(1 for g in gm if g["met"]), gm_total=len(gm))
+
+
+# ------------------------------------------------------- my phrases ---
+
+@app.get("/phrases", response_class=HTMLResponse)
+def phrases_page(request: Request):
+    c = con()
+    return render(request, "phrases.html", active="extra", sets=myphrases.sets(c),
+                  n_pending=(db.row(c, "SELECT COUNT(*) n FROM my_phrases WHERE pending=1") or {}).get("n", 0))
+
+
+@app.post("/phrases/add")
+def phrases_add(text: str = Form(...), target: str = Form("auto"), new_title: str = Form("")):
+    c = con()
+    r = myphrases.add(c, text, target, new_title)
+    msg = tr(f"Добавлено фраз: {r['added']}", f"Phrases added: {r['added']}")
+    if r["duplicates"]:
+        msg += tr(f" · уже были: {r['duplicates']}", f" · already there: {r['duplicates']}")
+    dest = f"/phrases/{r['sets'][0]}" if len(r["sets"]) == 1 else "/phrases"
+    return RedirectResponse(f"{dest}?msg={quote(msg)}", status_code=303)
+
+
+@app.get("/phrases/{set_id}", response_class=HTMLResponse)
+def phrase_set_page(request: Request, set_id: int):
+    c = con()
+    s = db.row(c, "SELECT * FROM phrase_sets WHERE id=?", (set_id,))
+    if not s:
+        raise HTTPException(404)
+    return render(request, "phrase_set.html", active="extra", s=s, items=myphrases.phrases(c, set_id),
+                  sets=myphrases.sets(c))
+
+
+@app.post("/phrases/{set_id}/done")
+def phrase_set_done(set_id: int):
+    myphrases.practiced(con(), set_id)
+    return {"ok": True}
+
+
+@app.post("/phrases/{set_id}/rename")
+def phrase_set_rename(set_id: int, title_ru: str = Form(...), title_en: str = Form("")):
+    myphrases.rename_set(con(), set_id, title_ru, title_en)
+    return RedirectResponse(f"/phrases/{set_id}", status_code=303)
+
+
+@app.post("/phrases/{set_id}/delete")
+def phrase_set_delete(set_id: int):
+    myphrases.delete_set(con(), set_id)
+    return RedirectResponse("/phrases", status_code=303)
+
+
+@app.post("/phrase/{phrase_id}/edit")
+def phrase_edit(phrase_id: int, hanzi: str = Form(...), pinyin: str = Form(""), meaning_ru: str = Form(""),
+                meaning_en: str = Form(""), set_id: int = Form(...)):
+    c = con()
+    old = db.row(c, "SELECT set_id FROM my_phrases WHERE id=?", (phrase_id,))
+    myphrases.update(c, phrase_id, hanzi=hanzi.strip(), pinyin=pinyin.strip(), meaning_ru=meaning_ru.strip(),
+                     meaning_en=meaning_en.strip(), set_id=set_id)
+    return RedirectResponse(f"/phrases/{old['set_id'] if old else set_id}", status_code=303)
+
+
+@app.post("/phrase/{phrase_id}/delete")
+def phrase_delete(phrase_id: int):
+    c = con()
+    old = db.row(c, "SELECT set_id FROM my_phrases WHERE id=?", (phrase_id,))
+    myphrases.delete(c, phrase_id)
+    return RedirectResponse(f"/phrases/{old['set_id']}" if old else "/phrases", status_code=303)
 
 
 # ------------------------------------------------------- grammar map ---

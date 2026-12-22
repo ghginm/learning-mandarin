@@ -37,7 +37,9 @@
 <section class="grid3">
   <div class="card">
     <h3>{{ T("Повторение в Anki", "Anki review") }}</h3>
-    {% if anki.ok %}
+    {% if REMOTE %}
+      <p class="muted small">{{ T("Повторяйте карточки в AnkiDroid / AnkiMobile на телефоне (колода «Chinese CI»). Карточки нового модуля включаются, когда компьютер синхронизируется с сайтом.", "Review the cards in AnkiDroid / AnkiMobile on your phone (deck \"Chinese CI\"). Cards of a new module are switched on when the computer syncs with the site.") }}</p>
+    {% elif anki.ok %}
       <p class="stat"><b>{{ anki.due }}</b> {{ T("к повторению", "due") }} · <b>{{ anki.new }}</b> {{ T("новых доступно", "new available") }}</p>
       <p class="muted small">{{ T("Сегодня повторено:", "Reviewed today:") }} {{ anki.reviewed_today }}</p>
       <form method="post" action="/anki/review"><button class="btn">{{ T("Открыть повторение", "Open review") }}</button></form>

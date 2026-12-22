@@ -76,6 +76,7 @@ All commands: `cn <command>` (`cn.cmd` in the project root; `cn.exe` in the venv
 | Add second-wave phrases to built modules | `cn extras [video_id] [--force]` (part of `cn prepare` for new ones) |
 | Tag expressions with grammar constructions | `cn grammar [--force]` (runs after `cn prepare` too) |
 | Read the author's vocabulary slides + key-word coverage | `cn slides [video_id] [--force]` (part of `cn prepare`) |
+| Hosted copy: sync / code update / one-time setup | `cn remote sync [--prepare N] [--prefer remote\|local]` / `cn remote deploy` / `cn remote setup` |
 
 The same operations are available in the dashboard → Library (run as background jobs; the log is shown on the job
 page).
@@ -183,6 +184,12 @@ Unsuitable videos: status `skipped` (button in the library). Record the decision
 
 - **Extras** (page `/extra`, one header tab): hub for the optional activities below plus conversation practice
   (which is also offered inside a module's Speak step and on the home page when due).
+- **My phrases** (`myphrases.py`, pages `/phrases`, `/phrases/<block>`; tables `phrase_sets`, `my_phrases`): phrases
+  the learner found outside the modules. A pasted table (hanzi / pinyin / translation, header rows skipped) is sorted
+  by `claude -p` into logical blocks (existing or new, 3–12 related phrases each); the learner's own translation is
+  kept verbatim, Claude fills the other language and fixes pinyin. A block page has a flashcard run (translation →
+  say it in Chinese, or Chinese → meaning; shuffled) that records `practiced_at`. Text only: no native audio exists
+  for these phrases and no synthetic Chinese is used. Not part of the module workflow or the weekly minutes.
 - **Grammar map** (`grammar.py`, page `/grammar`, linked from Progress and Extras): a fixed catalogue of ~55 A1–A2
   (+ a few B1) constructions following the Chinese Grammar Wiki; `expressions.grammar` holds the catalogue ids
   each expression demonstrates (tagged by `claude -p`). Shows how many examples of each construction the learner
@@ -195,6 +202,29 @@ Unsuitable videos: status `skipped` (button in the library). Record the decision
   voice — the only synthetic speech, and never Chinese) → clip again; or Chinese only ×2. Phrases in video order.
   Cached by a key of its inputs (`data/listen/m<module>_<mode>.mp3`). The page lists the track's phrases,
   highlights the current one and seeks on click.
+
+## Hosted copy (phone access)
+
+`remote.py`. The dashboard also runs on a small server (`[server] role = "remote"`, systemd unit `cnlearn`,
+uvicorn on 127.0.0.1:8770 behind Caddy (Let's Encrypt certificate) and a proxied Cloudflare AAAA record — the
+server is IPv6-only, Cloudflare makes it reachable over IPv4; login with `[server] password`, an HMAC cookie).
+The server is the **main copy of the progress**; the PC is the kitchen (Whisper, Claude, Anki). On the server
+PC-only controls are hidden (Library actions, Anki buttons), phrases added under "My phrases" are marked
+`pending` (sorted by Claude at the next sync), listening tracks without the Windows voice are stand-ins
+(`*.nohint.mp3`) until the PC sends the real ones.
+
+`cn remote sync` (PC; settings `[remote] host/path/url` in `config.local.toml`): media → maintenance on
+(`data/MAINTENANCE`: pages say "syncing", forms are refused) → take the server's DB (backup first) → sort pending
+phrases, Anki (switches on cards of modules started on the site, statuses, AnkiWeb — only if Anki is running),
+listening tracks, optional `--prepare N` → send DB + new files → maintenance off. A content hash of the DB saved at
+each sync detects edits on both sides; then sync stops until `--prefer` decides. After preparing or editing
+modules on the PC, always finish with `cn remote sync`; after code changes, `cn remote deploy`. Between full syncs
+`cn remote anki` (meant for a Windows scheduled task every 10 min, run with `pythonw`; log in
+`%LOCALAPPDATA%\cnlearn\logs\remote-anki.log`) switches on the Anki cards of modules started on the site and
+syncs AnkiWeb, without a maintenance window. The server's DB runs in WAL mode (its disk is slow: ~0.2 s per fsync);
+`push_db` therefore writes through the SQLite backup API instead of replacing the file. The systemd unit sets
+`TZ` from `[server] timezone` (`cn remote deploy --unit` rewrites it); requests slower than 1.5 s are logged as
+`[slow]` in `journalctl -u cnlearn`.
 
 ## Common problems
 
@@ -235,6 +265,9 @@ Unsuitable videos: status `skipped` (button in the library). Record the decision
 - Second wave of phrases: core selection covered only ~5–7% of a video's clauses and missed central everyday
   phrases (EP01: 洗脸, 躺在床上, 很渴) — partly because Claude saw only the top 45 candidates. Pool raised to 120;
   5–8 extra phrases per video open after the first pass, so the load grows with the learner's pace.
+- Phone access: the dashboard is hosted on a small VPS (Caddy + proxied Cloudflare DNS) with a password;
+  the server holds the progress, the PC does the heavy work and syncs the whole SQLite file (single user, so no
+  merge logic — a hash detects the rare case of edits on both sides).
 - Author's vocabulary slides: the episodes end with the author's own key-word tables — the best available signal of
   what the episode is meant to teach. Read from frames by Claude (no OCR dependency), used only to steer selection;
   cards still come from the native audio.

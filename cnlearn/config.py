@@ -20,7 +20,7 @@ PREPARED = DATA / "prepared"
 BACKUPS = DATA / "backups"
 DB_PATH = DATA / "learn.db"
 
-LOCAL = Path(os.environ.get("LOCALAPPDATA", Path.home() / "AppData" / "Local")) / "cnlearn"
+LOCAL = (Path(os.environ["LOCALAPPDATA"]) if os.environ.get("LOCALAPPDATA") else Path.home() / ".local" / "share") / "cnlearn"
 CACHE = LOCAL / "cache"
 DOWNLOADS = CACHE / "downloads"
 LOGS = LOCAL / "logs"
@@ -40,7 +40,10 @@ DEFAULTS = {
     "anki": {"url": "http://127.0.0.1:8765", "deck": "Chinese CI",
              "suspend_until_started": True, "exe": ""},
     "youtube": {"cookies_file": "%LOCALAPPDATA%/cnlearn/youtube_cookies.txt"},
-    "server": {"port": 8770},
+    # role "remote": the hosted copy (no GPU / Anki / Claude there; see remote.py). password: login for the site.
+    "server": {"port": 8770, "role": "local", "password": "", "timezone": ""},
+    # on the PC: where the hosted copy lives (ssh host alias, folder, public URL) — `cn remote …`
+    "remote": {"host": "", "path": "", "url": ""},
 }
 
 

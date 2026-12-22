@@ -1,0 +1,39 @@
+{% extends "base.html" %}
+{% block content %}
+<p class="crumbs small"><a href="/extra">{{ T("Доп. занятия", "Extras") }}</a> ›</p>
+<h1>{{ T("Мои фразы", "My phrases") }}</h1>
+<p class="muted">{{ T("Фразы, которые вы нашли сами, вне модулей. Они разложены по блокам: каждый блок — маленький урок из связанных фраз, который удобно пройти за раз.", "Phrases you found yourself, outside the modules. They are grouped into blocks: each block is a small lesson of related phrases you can go through in one go.") }}</p>
+
+{% if n_pending %}<p class="flash small">{{ T("Фраз ждут раскладки по блокам:", "Phrases waiting to be sorted into blocks:") }} {{ n_pending }}. {{ T("Их разложит компьютер при ближайшей синхронизации; пока они в блоке «Разное».", "The computer sorts them at the next sync; for now they are in the \"Misc\" block.") }}</p>{% endif %}
+{% if sets %}
+<section class="extra-grid">
+  {% for s in sets %}
+  <a class="card" href="/phrases/{{ s.id }}">
+    <h3>{{ pick(s, "title") }}</h3>
+    <p class="small">{{ s.n }} {{ T("фраз", "phrases") }}</p>
+    <p class="muted small">{% if s.practiced_at %}{{ T("Пройден:", "Practised:") }} {{ s.practiced_at|date }} · ×{{ s.times_practiced }}{% else %}{{ T("Ещё не проходили", "Not practised yet") }}{% endif %}</p>
+  </a>
+  {% endfor %}
+</section>
+{% endif %}
+
+<details class="card" {{ 'open' if not sets }}>
+  <summary><b>{{ T("Добавить фразы", "Add phrases") }}</b></summary>
+  <form method="post" action="/phrases/add" class="phrase-add" onsubmit="this.querySelector('button').disabled=true; this.querySelector('button').textContent='{{ T('Добавляю… (до минуты)', 'Adding… (up to a minute)') }}'">
+    <p class="muted small">{{ T("Вставьте таблицу или список: по фразе в строке — китайский, пиньинь, перевод (пиньинь и перевод можно не писать). Подойдёт таблица из Word/Google Docs, строка-заголовок «Китайский Пиньинь Перевод» пропускается. Пустая строка или заголовок отделяют группы.", "Paste a table or a list: one phrase per line — Chinese, pinyin, translation (pinyin and translation are optional). A table from Word/Google Docs works; a header row like \"Chinese Pinyin Translation\" is skipped. An empty line or a header separates groups.") }}</p>
+    <textarea name="text" rows="8" required placeholder="我很渴    Wǒ hěn kě    {{ T('Я хочу пить', 'I am thirsty') }}&#10;我要喝水    Wǒ yào hē shuǐ    {{ T('Я хочу выпить воды', 'I want to drink water') }}"></textarea>
+    <div class="btn-row">
+      <label class="small">{{ T("Куда:", "Where:") }}
+        <select name="target" onchange="this.form.new_title.style.display = this.value === 'new' ? '' : 'none'">
+          <option value="auto">{{ T("Разложить по блокам автоматически", "Sort into blocks automatically") }}</option>
+          {% for s in sets %}<option value="{{ s.id }}">{{ pick(s, "title") }}</option>{% endfor %}
+          <option value="new">{{ T("Новый блок…", "New block…") }}</option>
+        </select>
+      </label>
+      <input name="new_title" placeholder="{{ T('Название блока', 'Block title') }}" style="display:none">
+      <button class="btn primary">{{ T("Добавить", "Add") }}</button>
+    </div>
+    <p class="muted small">{{ T("Автоматически: Claude проверит пиньинь, добавит перевод на второй язык и положит каждую фразу в подходящий блок или создаст новый.", "Automatically: Claude checks the pinyin, adds the translation in the other language and puts each phrase into a fitting block or creates a new one.") }}</p>
+  </form>
+</details>
+{% endblock %}

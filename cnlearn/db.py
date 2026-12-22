@@ -195,6 +195,29 @@ CREATE TABLE IF NOT EXISTS kv (
     key TEXT PRIMARY KEY,
     value TEXT
 );
+
+-- the learner's own phrases (found outside the modules), grouped into blocks for practice
+CREATE TABLE IF NOT EXISTS phrase_sets (
+    id INTEGER PRIMARY KEY,
+    title_ru TEXT NOT NULL,
+    title_en TEXT,
+    position INTEGER NOT NULL DEFAULT 0,
+    created_at TEXT NOT NULL,
+    practiced_at TEXT,                     -- last time the learner went through the whole block
+    times_practiced INTEGER NOT NULL DEFAULT 0
+);
+
+CREATE TABLE IF NOT EXISTS my_phrases (
+    id INTEGER PRIMARY KEY,
+    set_id INTEGER NOT NULL REFERENCES phrase_sets(id),
+    hanzi TEXT NOT NULL,
+    pinyin TEXT,
+    meaning_ru TEXT,
+    meaning_en TEXT,
+    note TEXT,
+    position INTEGER NOT NULL DEFAULT 0,
+    created_at TEXT NOT NULL
+);
 """
 
 
@@ -206,8 +229,13 @@ def connect(path: Path | None = None) -> sqlite3.Connection:
     con = sqlite3.connect(path or config.DB_PATH, timeout=30)
     con.row_factory = sqlite3.Row
     con.execute("PRAGMA foreign_keys = ON")
-    # The DB sits in a Google Drive folder: keep a single file (no WAL side files).
-    con.execute("PRAGMA journal_mode = DELETE")
+    if config.get("server", "role") == "remote":
+        # hosted copy: slow disk (an fsync ≈ 0.2 s), not a synced folder → WAL with few fsyncs
+        con.execute("PRAGMA journal_mode = WAL")
+        con.execute("PRAGMA synchronous = NORMAL")
+    else:
+        # The DB sits in a Google Drive folder: keep a single file (no WAL side files).
+        con.execute("PRAGMA journal_mode = DELETE")
     con.execute("PRAGMA busy_timeout = 30000")
     return con
 
@@ -218,6 +246,7 @@ COLUMNS = [
     ("expressions", "note_en", "TEXT"),     # English version of `note` (dashboard EN mode)
     ("expressions", "grammar", "TEXT"),     # JSON list of grammar.CATALOGUE ids used by the expression
     ("module_items", "tier", "INTEGER NOT NULL DEFAULT 1"),  # 1 = core phrase, 2 = extra (opens after 1st pass)
+    ("my_phrases", "pending", "INTEGER NOT NULL DEFAULT 0"),  # 1 = added without Claude, to be sorted on the PC
 ]
 
 

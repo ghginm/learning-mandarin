@@ -25,6 +25,7 @@
   <div class="seg" role="group">
     <a href="/listen?module={{ cur }}&mode=zh-en-zh" class="{{ 'on' if mode == 'zh-en-zh' }}">{{ T("Китайский → пауза → English → китайский", "Chinese → pause → English → Chinese") }}</a><a href="/listen?module={{ cur }}&mode=zh-zh" class="{{ 'on' if mode == 'zh-zh' }}">{{ T("Только китайский ×2", "Chinese only ×2") }}</a>
   </div>
+  {% if t.no_hints %}<p class="small flash">{{ T("Английские подсказки для этой записи появятся после ближайшей синхронизации с компьютером; пока звучит только китайский.", "English hints for this track appear after the next sync with the computer; for now it is Chinese only.") }}</p>{% endif %}
   <audio id="bg-audio" controls loop preload="auto" src="/listen/{{ cur }}/{{ mode }}.mp3?k={{ t.key }}"></audio>
   <p class="muted small">{{ t.n_phrases }} {{ T("фраз", "phrases") }} · {{ t.minutes }} {{ T("мин, по кругу", "min, loops") }} ·
     {% if mode == 'zh-en-zh' %}{{ T("в паузе попробуйте вспомнить смысл до подсказки", "use the pause to recall the meaning before the hint") }}{% else %}{{ T("в паузе вспомните смысл или повторите вслух", "use the pause to recall the meaning or repeat out loud") }}{% endif %}

@@ -12,6 +12,7 @@ from __future__ import annotations
 import hashlib
 import json
 import subprocess
+import sys
 import tempfile
 from pathlib import Path
 
@@ -24,6 +25,7 @@ TTS_CACHE = config.CACHE / "tts"
 PAUSE_RECALL = 2.0   # time to recall the meaning before the hint
 PAUSE_INNER = 0.5
 PAUSE_AFTER = 2.0
+HAS_TTS = sys.platform == "win32"  # English hints use the Windows voice; the hosted copy gets tracks from the PC
 
 
 def modules(con) -> list[dict]:
@@ -115,9 +117,18 @@ def track(con, module_id: int, mode: str = "zh-en-zh", rebuild: bool = False) ->
         m = json.loads(meta.read_text(encoding="utf-8"))
         if m.get("key") == key:
             return {**m, "mp3": mp3}
+    no_hints = mode == "zh-en-zh" and not HAS_TTS
+    if no_hints:
+        # without a voice for the hints: a stand-in track under another name, until the PC sends the real one
+        mp3, meta = OUT / f"m{module_id}_{mode}.nohint.mp3", OUT / f"m{module_id}_{mode}.nohint.json"
+        if not rebuild and mp3.exists() and meta.exists():
+            m = json.loads(meta.read_text(encoding="utf-8"))
+            if m.get("key") == key:
+                return {**m, "mp3": mp3}
 
     order = its  # video order: the phrases follow the story of the episode
-    hints = _tts([_clean_meaning(it["meaning_en"]) for it in order if it["meaning_en"]]) if mode == "zh-en-zh" else {}
+    hints = _tts([_clean_meaning(it["meaning_en"]) for it in order if it["meaning_en"]]) \
+        if mode == "zh-en-zh" and not no_hints else {}
 
     pcm, listing = bytearray(), []
     for it in order:
@@ -139,7 +150,7 @@ def track(con, module_id: int, mode: str = "zh-en-zh", rebuild: bool = False) ->
                         "-i", str(raw), "-codec:a", "libmp3lame", "-b:a", "64k", str(tmp)], check=True,
                        capture_output=True)
         tmp.replace(mp3)
-    m = {"key": key, "mode": mode, "module_id": module_id, "items": listing, "minutes": round(len(pcm) / 2 / SR / 60, 1),
+    m = {"key": key, "mode": mode, "module_id": module_id, "no_hints": no_hints, "items": listing, "minutes": round(len(pcm) / 2 / SR / 60, 1),
          "n_phrases": len(listing)}
     meta.write_text(json.dumps(m, ensure_ascii=False), encoding="utf-8")
     return {**m, "mp3": mp3}

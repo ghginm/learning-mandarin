@@ -3,6 +3,9 @@
 <h1>{{ T("Библиотека", "Library") }}</h1>
 <p class="muted">{{ T("Подготовка материала: скачивание → распознавание речи → отбор 8–12 выражений → аудиофрагменты → карточки Anki → модуль. Обычно этим занимается агент; кнопки ниже делают то же самое.", "Material preparation: download → speech recognition → selection of 8–12 expressions → audio clips → Anki cards → module. Usually the agent does this; the buttons below do the same.") }}</p>
 
+{% if REMOTE %}
+<div class="card small">{{ T("Это сайт-копия: подготовка новых модулей идёт на компьютере (нужны видеокарта, Claude и Anki) и попадает сюда при синхронизации.", "This is the hosted copy: new modules are prepared on the computer (GPU, Claude and Anki are needed there) and arrive here when it syncs.") }}</div>
+{% else %}
 {% if not cookies_ok %}
 <div class="card warn-card small">
   <b>YouTube:</b> {{ T("если подготовка падает с ошибкой «Sign in to confirm you're not a bot», экспортируйте cookies.txt из браузера, где вы вошли в YouTube, и сохраните как", "if preparation fails with \"Sign in to confirm you're not a bot\", export cookies.txt from a browser where you are signed in to YouTube and save it as") }} <code>{{ cookies_path }}</code> ({{ T("см. README → «YouTube cookies»", "see README → \"YouTube cookies\"") }}).
@@ -38,13 +41,14 @@
     </form>
   </div>
 </div>
+{% endif %}
 
 <h2>{{ T("Источники", "Sources") }}</h2>
 <div class="list">
 {% for s in srcs %}
   <div class="row">
     <span><b>{{ s.title or s.url }}</b> <span class="muted small">· {{ s.kind }} · {{ s.n }} {{ T("видео", "videos") }}{% if s.series_filter %} · {{ T("авто-очередь", "auto-queue") }}: <code>{{ s.series_filter }}</code>{% endif %}</span></span>
-    <form method="post" action="/library/source/{{ s.id }}/refresh"><button class="btn ghost small">{{ T("Обновить список", "Refresh list") }}</button></form>
+    {% if not REMOTE %}<form method="post" action="/library/source/{{ s.id }}/refresh"><button class="btn ghost small">{{ T("Обновить список", "Refresh list") }}</button></form>{% endif %}
   </div>
 {% else %}<p class="muted">{{ T("Нет источников.", "No sources.") }}</p>{% endfor %}
 </div>
@@ -60,7 +64,7 @@
       {% if v.status_detail and v.status == 'failed' %}<div class="small err">{{ v.status_detail[:240] }}</div>{% endif %}</td>
     <td class="small">{% if v.duration %}{{ (v.duration/60)|round|int }} {{ T("мин", "min") }}{% endif %}</td>
     <td><span class="status s-{{ v.status }}">{{ v.status }}</span></td>
-    <td class="actions">
+    <td class="actions">{% if not REMOTE %}
       {% if v.status in ('new','skipped','failed') %}
         <form method="post" action="/library/video/{{ v.id }}/status"><input type="hidden" name="status" value="queued"><button class="btn ghost small">{{ T("в очередь", "queue") }}</button></form>
       {% endif %}
@@ -70,7 +74,7 @@
       {% if v.status in ('queued','new') %}
         <form method="post" action="/library/video/{{ v.id }}/status"><input type="hidden" name="status" value="skipped"><button class="btn ghost small">{{ T("пропустить", "skip") }}</button></form>
       {% endif %}
-    </td>
+    {% endif %}</td>
   </tr>
   {% endfor %}
 </table>

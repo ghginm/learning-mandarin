@@ -12,6 +12,11 @@
       {% else %}{{ T("На этой неделе:", "This week:") }} {{ week_done }} {{ T("из", "of") }} {{ cfg.learner.conversations_per_week }}{% if due %} · <b class="gold-text">{{ T("пора поговорить", "time to talk") }}</b>{% endif %}{% endif %}
     </p>
   </a>
+  <a class="card" href="/phrases">
+    <h3>{{ T("Мои фразы", "My phrases") }}</h3>
+    <p class="muted small">{{ T("Фразы, которые вы нашли сами. Разложены по блокам по смыслу — каждый блок удобно пройти за раз: перевод → сказать по-китайски.", "Phrases you found yourself, grouped into blocks by meaning — each block is easy to go through in one go: translation → say it in Chinese.") }}</p>
+    <p class="small">{% if phrase_sets %}{{ T("Блоков:", "Blocks:") }} {{ phrase_sets|length }} · {{ T("фраз:", "phrases:") }} {{ phrase_sets|sum(attribute="n") }}{% else %}<span class="muted">{{ T("Пока пусто — добавьте первые фразы.", "Empty for now — add your first phrases.") }}</span>{% endif %}</p>
+  </a>
   <a class="card" href="/listen">
     <h3>{{ T("Фоновое аудио", "Background listening") }}</h3>
     <p class="muted small">{{ T("Отдельная запись на каждый пройденный модуль — слушайте по кругу, пока рисуете, гуляете или едете. По желанию, не учитывается в занятиях.", "A separate track for each finished module — loop it while drawing, walking or commuting. Optional, not counted as study.") }}</p>

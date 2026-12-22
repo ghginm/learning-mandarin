@@ -1,0 +1,124 @@
+{% extends "base.html" %}
+{% block content %}
+<p class="crumbs small"><a href="/extra">{{ T("Доп. занятия", "Extras") }}</a> › <a href="/phrases">{{ T("Мои фразы", "My phrases") }}</a> ›</p>
+<h1>{{ pick(s, "title") }}</h1>
+<p class="muted small">{{ items|length }} {{ T("фраз", "phrases") }} · {% if s.practiced_at %}{{ T("пройден", "practised") }} {{ s.practiced_at|date }}, ×{{ s.times_practiced }}{% else %}{{ T("ещё не проходили", "not practised yet") }}{% endif %}</p>
+
+{% if items %}
+<div class="card practice" id="practice">
+  <div class="seg" role="group">
+    <a href="#" data-dir="prod" class="on">{{ T("Перевод → сказать по-китайски", "Translation → say it in Chinese") }}</a><a href="#" data-dir="recog">{{ T("Китайский → понять", "Chinese → understand") }}</a>
+  </div>
+  <p class="muted small" id="pr-hint"></p>
+  <div class="pr-card">
+    <div class="pr-count muted small" id="pr-count"></div>
+    <div class="pr-prompt" id="pr-prompt"></div>
+    <div class="pr-answer" id="pr-answer" hidden>
+      <div class="hanzi" id="pr-hanzi"></div>
+      <div class="pinyin" id="pr-pinyin"></div>
+      <div class="muted" id="pr-meaning"></div>
+    </div>
+  </div>
+  <div class="btn-row">
+    <button class="btn primary big" id="pr-next">{{ T("Показать", "Show") }}</button>
+    <button class="btn" id="pr-restart">{{ T("Сначала", "Restart") }}</button>
+  </div>
+  <p class="muted small">{{ T("Пробел или Enter — показать / дальше. Порядок каждый раз перемешивается.", "Space or Enter — show / next. The order is shuffled every time.") }}</p>
+</div>
+{% endif %}
+
+<details class="card" {{ 'open' if not items }}>
+  <summary><b>{{ T("Фразы блока", "Phrases in this block") }}</b> <span class="muted small">— {{ T("просмотр и правка", "view and edit") }}</span></summary>
+  <table class="tbl">
+    {% for p in items %}
+    <tr>
+      <td class="hz-cell">{{ p.hanzi }}</td><td class="small">{{ p.pinyin }}</td><td class="small">{{ pick(p, "meaning") }}</td>
+      <td class="nowrap">
+        <details class="inline-edit"><summary class="small">{{ T("править", "edit") }}</summary>
+          <form method="post" action="/phrase/{{ p.id }}/edit" class="edit-form">
+            <input name="hanzi" value="{{ p.hanzi }}" required>
+            <input name="pinyin" value="{{ p.pinyin }}" placeholder="pinyin">
+            <input name="meaning_ru" value="{{ p.meaning_ru }}" placeholder="RU">
+            <input name="meaning_en" value="{{ p.meaning_en }}" placeholder="EN">
+            <select name="set_id">{% for x in sets %}<option value="{{ x.id }}" {{ 'selected' if x.id == s.id }}>{{ pick(x, "title") }}</option>{% endfor %}</select>
+            <button class="btn small">{{ T("Сохранить", "Save") }}</button>
+          </form>
+          <form method="post" action="/phrase/{{ p.id }}/delete" onsubmit="return confirm('{{ T('Удалить фразу?', 'Delete this phrase?') }}')">
+            <button class="link small">{{ T("удалить", "delete") }}</button>
+          </form>
+        </details>
+      </td>
+    </tr>
+    {% endfor %}
+  </table>
+  <p class="small"><a href="/phrases">{{ T("Добавить фразы →", "Add phrases →") }}</a></p>
+</details>
+
+<details class="card">
+  <summary class="small">{{ T("Блок: переименовать или удалить", "Block: rename or delete") }}</summary>
+  <form method="post" action="/phrases/{{ s.id }}/rename" class="btn-row">
+    <input name="title_ru" value="{{ s.title_ru }}" placeholder="RU" required>
+    <input name="title_en" value="{{ s.title_en or '' }}" placeholder="EN">
+    <button class="btn small">{{ T("Переименовать", "Rename") }}</button>
+  </form>
+  <form method="post" action="/phrases/{{ s.id }}/delete" onsubmit="return confirm('{{ T('Удалить блок вместе со всеми фразами?', 'Delete the block with all its phrases?') }}')">
+    <button class="link small">{{ T("Удалить блок вместе с фразами", "Delete the block with its phrases") }}</button>
+  </form>
+</details>
+
+{% if items %}
+<script>
+(() => {
+  const EN = document.documentElement.lang === 'en';
+  const T = (ru, en) => (EN ? en : ru);
+  const all = {{ items|tojson }}.map(p => ({h: p.hanzi, p: p.pinyin || '',
+    m: EN ? (p.meaning_en || p.meaning_ru || '') : (p.meaning_ru || p.meaning_en || '')}));
+  const $ = id => document.getElementById(id);
+  const HINT = {
+    prod: T('Прочитайте перевод и скажите фразу по-китайски вслух, потом проверьте себя.', 'Read the translation, say the phrase in Chinese out loud, then check.'),
+    recog: T('Прочитайте китайскую фразу (можно вслух) и вспомните смысл, потом проверьте себя.', 'Read the Chinese phrase (out loud if you like), recall the meaning, then check.'),
+  };
+  let dir = 'prod', order = [], i = 0, shown = false;
+  function shuffle(a) { for (let k = a.length - 1; k > 0; k--) { const j = Math.floor(Math.random() * (k + 1)); [a[k], a[j]] = [a[j], a[k]]; } return a; }
+  function start() { order = shuffle(all.slice()); i = 0; render(false); $('pr-hint').textContent = HINT[dir]; }
+  function render(reveal) {
+    shown = reveal;
+    if (i >= order.length) {
+      $('pr-count').textContent = '';
+      $('pr-prompt').textContent = T('Блок пройден!', 'Block done!');
+      $('pr-answer').hidden = true;
+      $('pr-next').textContent = T('Ещё раз', 'Again');
+      fetch('/phrases/{{ s.id }}/done', {method: 'POST'});
+      return;
+    }
+    const x = order[i];
+    $('pr-count').textContent = `${i + 1} / ${order.length}`;
+    $('pr-prompt').textContent = dir === 'prod' ? x.m : x.h;
+    $('pr-prompt').classList.toggle('zh', dir !== 'prod');
+    $('pr-hanzi').textContent = dir === 'prod' ? x.h : '';
+    $('pr-pinyin').textContent = x.p;
+    $('pr-meaning').textContent = dir === 'prod' ? '' : x.m;
+    $('pr-answer').hidden = !reveal;
+    $('pr-next').textContent = reveal ? T('Дальше', 'Next') : T('Показать', 'Show');
+  }
+  function step() {
+    if (i >= order.length) return start();
+    if (!shown) return render(true);
+    i++; render(false);
+  }
+  $('pr-next').addEventListener('click', step);
+  $('pr-restart').addEventListener('click', start);
+  document.addEventListener('keydown', e => {
+    if (['INPUT', 'TEXTAREA', 'SELECT'].includes(e.target.tagName)) return;
+    if (e.key === ' ' || e.key === 'Enter') { e.preventDefault(); step(); }
+  });
+  document.querySelectorAll('#practice .seg a').forEach(a => a.addEventListener('click', e => {
+    e.preventDefault();
+    document.querySelectorAll('#practice .seg a').forEach(b => b.classList.toggle('on', b === a));
+    dir = a.dataset.dir; start();
+  }));
+  start();
+})();
+</script>
+{% endif %}
+{% endblock %}

@@ -248,7 +248,60 @@ def cmd_serve(a):
 
 def cmd_open(a):
     from . import launch
+    if config.get("remote", "url") and not a.local:  # the hosted copy is the main one
+        import webbrowser
+        webbrowser.open(config.get("remote", "url"))
+        return
     launch.main()
+
+
+def cmd_remote(a):
+    """The hosted copy (remote.py): setup | deploy | sync | status."""
+    from . import remote
+    try:
+        if a.action == "setup":
+            pw = remote.setup(password=a.password or "")
+            print("site password saved in the server's config.local.toml; also stored here as [remote] password")
+            _set_local_password(pw)
+        elif a.action == "deploy":
+            remote.deploy()
+            if a.unit:
+                remote.install_unit()
+        elif a.action == "anki":  # also run by the scheduled task (pythonw: no console) → log to a file
+            logf = config.LOCAL / "logs" / "remote-anki.log"
+
+            def log(msg):
+                print(msg)
+                logf.parent.mkdir(parents=True, exist_ok=True)
+                with logf.open("a", encoding="utf-8") as f:
+                    f.write(f"{db.now()} {msg}\n")
+            try:
+                remote.anki_light(log=log)
+            except Exception as e:
+                log(f"[anki] light sync failed: {e}")
+                raise
+        elif a.action == "sync":
+            remote.sync(prepare=a.prepare, prefer=a.prefer or "")
+        elif a.action == "status":
+            print("server DB hash:", remote.remote_hash(), "| PC DB hash:", remote.db_hash(),
+                  "| last sync:", remote._state())
+    except remote.RemoteError as e:
+        print(f"[remote] {e}")
+        sys.exit(1)
+
+
+def _set_local_password(pw: str) -> None:
+    """Keep the site password in the PC's config.local.toml ([remote] password) so it can be looked up."""
+    p = config.ROOT / "config.local.toml"
+    s = p.read_text(encoding="utf-8") if p.exists() else ""
+    import re
+    if re.search(r"(?m)^password\s*=", s):
+        s = re.sub(r'(?m)^password\s*=.*$', f'password = "{pw}"', s)
+    elif "[remote]" in s:
+        s = s.replace("[remote]", f'[remote]\npassword = "{pw}"', 1)
+    else:
+        s += f'\n[remote]\npassword = "{pw}"\n'
+    p.write_text(s, encoding="utf-8")
 
 
 def cmd_backup(a):
@@ -339,7 +392,16 @@ def main(argv=None):
     s.add_argument("--port", type=int); s.add_argument("--reload", action="store_true")
     s.set_defaults(f=cmd_serve)
 
+    s = sub.add_parser("remote", help="hosted copy: setup | deploy [--unit] | sync [--prepare N] [--prefer remote|local] | status | anki")
+    s.add_argument("action", choices=["setup", "deploy", "sync", "status", "anki"])
+    s.add_argument("--unit", action="store_true", help="deploy: also rewrite the systemd unit")
+    s.add_argument("--prepare", type=int, default=0, help="sync: also prepare the next N modules")
+    s.add_argument("--prefer", choices=["remote", "local"], help="sync: which side wins if both changed")
+    s.add_argument("--password", help="setup: site password (default: generated)")
+    s.set_defaults(f=cmd_remote)
+
     s = sub.add_parser("open", help="start the dashboard in the background (if needed) and open the browser")
+    s.add_argument("--local", action="store_true", help="the local dashboard even if a hosted copy is configured")
     s.set_defaults(f=cmd_open)
 
     s = sub.add_parser("backup", help="backup the DB"); s.add_argument("--tag")

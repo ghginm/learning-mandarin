@@ -112,12 +112,17 @@
           <p>{{ T("Карточек модуля в Anki:", "Module cards in Anki:") }} <b>{{ cards.synced }}</b> {{ T("из", "of") }} {{ cards.total }}
             {% if cards.waiting %} · {{ T("ждут активации", "waiting for activation") }}: {{ cards.waiting }}{% endif %}
             {% if cards.active %} · {{ T("активны", "active") }}: {{ cards.active }}{% endif %}</p>
+          {% if REMOTE %}
+          <p class="small">{{ T("Повторите карточки модуля в AnkiDroid / AnkiMobile на телефоне.", "Review the module's cards in AnkiDroid / AnkiMobile on your phone.") }}
+            {% if cards.waiting %}{{ T("Часть карточек ещё ждёт включения: это произойдёт при ближайшей синхронизации компьютера с сайтом (Anki на ПК должен быть открыт), потом синхронизируйте Anki на телефоне.", "Some cards still wait to be switched on: that happens at the next sync of the computer with the site (Anki must be open on the PC); then sync Anki on the phone.") }}{% endif %}</p>
+          {% else %}
           <div class="btn-row">
             <form method="post" action="/anki/review"><input type="hidden" name="module_id" value="{{ m.id }}"><button class="btn primary">{{ T("Открыть повторение в Anki", "Open review in Anki") }}</button></form>
             <form method="post" action="/anki/sync"><input type="hidden" name="module_id" value="{{ m.id }}"><button class="btn">{{ T("Добавить карточки", "Add cards") if cards.synced < cards.total else T("Обновить и синхронизировать", "Update and sync") }}</button></form>
             <form method="post" action="/anki/browse"><input type="hidden" name="module_id" value="{{ m.id }}"><button class="btn ghost">{{ T("Показать карточки", "Show cards") }}</button></form>
             <form method="post" action="/anki/launch"><button class="btn ghost">{{ T("Запустить Anki", "Start Anki") }}</button></form>
           </div>
+          {% endif %}
           <p class="muted small">{{ T("Вне дома: повторяйте в AnkiDroid / AnkiMobile после синхронизации с AnkiWeb. Аудио работает офлайн.", "Away from home: review in AnkiDroid / AnkiMobile after syncing with AnkiWeb. Audio works offline.") }}</p>
         </div>
 
