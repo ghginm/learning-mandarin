@@ -198,14 +198,6 @@ def _heard(media_path: Path, start: float, end: float, word: str) -> bool:
     return bool(a and b) and difflib.SequenceMatcher(None, a, b, autojunk=False).ratio() >= 0.66
 
 
-def _clean(media_path: Path, start: float, end: float, word: str) -> bool:
-    """Exactly the word and nothing else: `_heard` lets a neighbour's syllable through ("是早上" for 早上), which is
-    fine for the module page but misleading where the clip stands for the word itself (reading practice)."""
-    from . import asr
-    got = asr.transcribe_short(np.pad(media.decode_16k_span(media_path, start, end), (8000, 8000)))
-    return textutil.syllables(got) == textutil.syllables(word)
-
-
 def word_clips(video: dict, media_path: Path | None = None, log=print, force: bool = False) -> int:
     """Cut the author's pronunciation of each slide word from the video; stores the path in vocab.json."""
     p = vocab_path(video)
@@ -239,7 +231,6 @@ def word_clips(video: dict, media_path: Path | None = None, log=print, force: bo
             media.cut_clip(media_path, pick[0], pick[1], dest)
             w["audio"] = dest.relative_to(config.MEDIA).as_posix()
             w["t"] = round(pick[2], 2)
-            w["clean"] = _clean(media_path, pick[0], pick[1], h)
             n += 1
     p.write_text(json.dumps({**json.loads(p.read_text(encoding="utf-8")), "words": voc["words"]},
                             ensure_ascii=False, indent=1), encoding="utf-8")

@@ -18,7 +18,7 @@ import random
 from concurrent.futures import ThreadPoolExecutor
 from datetime import date, datetime, timedelta
 
-from . import config, db, textutil
+from . import config, db
 
 INTERVALS = (0, 1, 3, 7, 16, 35, 60)       # days until the next show, by box
 RECOGNISED = 2
@@ -87,21 +87,6 @@ def check(con, kind: str, item_id: int, ok: bool) -> bool:
 
 # ---------------------------------------------------------------- session ---
 
-def _word_audio() -> dict[str, str]:
-    """The author's pronunciation of single words (slides.word_clips), only clips with nothing but the word in
-    them; for the others the card plays the whole phrase."""
-    out: dict[str, str] = {}
-    for p in sorted(config.PREPARED.glob("*/vocab.json")):
-        try:
-            words = json.loads(p.read_text(encoding="utf-8")).get("words") or []
-        except (OSError, ValueError):
-            continue
-        for w in words:
-            if w.get("audio") and w.get("clean"):
-                out.setdefault(textutil.norm(w["hanzi"]), config.media_url(w["audio"]))
-    return out
-
-
 def _media(path: str | None) -> str | None:
     return config.media_url(path.split("/", 1)[1]) if path else None
 
@@ -153,7 +138,6 @@ def session(con, today: date | None = None, size: int = SESSION) -> dict:
 
     random.shuffle(picked)
     picked.sort(key=lambda k: k[0] == "phrase")   # words first, then the phrases they live in
-    audio = _word_audio()
     cards = []
     for kind, i in picked:
         x = items[(kind, i)]
@@ -164,7 +148,7 @@ def session(con, today: date | None = None, size: int = SESSION) -> dict:
         ex = phrases[x["phrases"][0]]
         cards.append({"kind": kind, "id": i, "hanzi": x["hanzi"], "pinyin": x["card_pinyin"] or x["pinyin"] or "",
                       "ru": x["card_ru"] or x["meaning_ru"], "en": x["card_en"] or x["meaning_en"],
-                      "audio": audio.get(textutil.norm(x["hanzi"])),
+                      "audio": None,  # a word is heard only inside its phrase (`ex`)
                       "ex": {"hanzi": ex["hanzi"], "pinyin": ex["pinyin"] or "", "ru": ex["meaning_ru"],
                              "en": ex["meaning_en"], "audio": _media(ex["audio_path"])}})
     # some words are to be found among others, not only on their own; better not at the very first meeting

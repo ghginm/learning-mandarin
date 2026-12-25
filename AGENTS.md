@@ -200,8 +200,8 @@ Unsuitable videos: status `skipped` (button in the library). Record the decision
   until the answer, the answer is the original clip. ~10 cards per sitting: up to 7 words, then phrases whose words
   were already shown. About 30 % of the word cards show the word highlighted in a row with 1–2 other known words
   (`ROW_SHARE`; look-alikes sharing a character first). `reading_checks` is a log of answers (don't edit by hand); boxes and due dates are derived from
-  it. Recognised = on two different days. A word card plays the word's own clip only if it
-  is `clean` in `vocab.json` (recognised as exactly that word), else the phrase. Not in Anki, not in the weekly minutes, no reminders, no handwriting.
+  it. Recognised = on two different days. A word card always plays the whole example
+  phrase, never a clip of the single word (the learner's decision: cut-out words sound broken). Not in Anki, not in the weekly minutes, no reminders, no handwriting.
   Words need `words.unit` (1 = real word, 0 = segmentation chunk like 我会) and `card_*` (pinyin/meaning in context),
   filled by `cn words` (runs after `cn prepare`).
 - **My vocabulary** (page `/vocab`): all met expressions with search and audio; not yet studied ones behind a switch.
