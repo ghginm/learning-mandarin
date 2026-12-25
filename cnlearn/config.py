@@ -69,6 +69,17 @@ def expand(p: str) -> Path:
     return Path(os.path.expandvars(p)).expanduser()
 
 
+def media_url(rel: str | None) -> str | None:
+    """URL of a file under data/media. The version changes whenever the file is re-cut: browsers and Cloudflare cache
+    clips by URL, and would otherwise keep playing the old sound for hours."""
+    if not rel:
+        return None
+    try:
+        return f"/media/{rel}?v={int((MEDIA / rel).stat().st_mtime)}"
+    except OSError:
+        return f"/media/{rel}"
+
+
 def rel_data(p: Path) -> str:
     """Store media paths relative to DATA so the folder can move."""
     return Path(p).resolve().relative_to(DATA.resolve()).as_posix()

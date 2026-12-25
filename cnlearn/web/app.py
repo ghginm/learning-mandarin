@@ -22,7 +22,20 @@ from ..i18n import tr
 HERE = Path(__file__).parent
 app = FastAPI(title="Chinese Learning Workspace")
 app.mount("/static", StaticFiles(directory=HERE / "static"), name="static")
-app.mount("/media", StaticFiles(directory=config.MEDIA), name="media")
+
+
+class MediaFiles(StaticFiles):
+    """Clips and frames: links carry a version (config.media_url), so a versioned file may be kept by the browser;
+    `private` keeps the login-protected files out of Cloudflare's shared cache."""
+
+    def file_response(self, full_path, stat_result, scope, status_code=200):
+        resp = super().file_response(full_path, stat_result, scope, status_code)
+        versioned = b"v=" in scope.get("query_string", b"")
+        resp.headers["Cache-Control"] = "private, max-age=2592000" if versioned else "private, no-cache"
+        return resp
+
+
+app.mount("/media", MediaFiles(directory=config.MEDIA), name="media")
 templates = Jinja2Templates(directory=HERE / "templates")
 templates.env.globals.update(MODES=study.MODES, RATINGS=study.RATINGS, STEP_NAMES=study.STEP_NAMES,
                              MODE_HINT=study.MODE_HINT, STATUS=study.STATUS, cfg=config.settings(),
@@ -230,8 +243,8 @@ def module_items(c, module_id: int) -> list[dict]:
                        "FROM module_items mi JOIN expressions e ON e.id=mi.expression_id "
                        "LEFT JOIN clips c ON c.id=mi.clip_id WHERE mi.module_id=? ORDER BY mi.position", (module_id,))
     for it in items:
-        it["audio_url"] = "/media/" + it["audio_path"].split("/", 1)[1] if it.get("audio_path") else None
-        it["frame_url"] = "/media/" + it["frame_path"].split("/", 1)[1] if it.get("frame_path") else None
+        it["audio_url"] = config.media_url(it["audio_path"].split("/", 1)[1]) if it.get("audio_path") else None
+        it["frame_url"] = config.media_url(it["frame_path"].split("/", 1)[1]) if it.get("frame_path") else None
     return items
 
 
@@ -487,7 +500,7 @@ def grammar_page(request: Request):
     gm = grammar.grammar_map(con())
     for g in gm:
         for e in g["met"] + g["upcoming"]:
-            e["audio_url"] = "/media/" + e["audio_path"].split("/", 1)[1] if e.get("audio_path") else None
+            e["audio_url"] = config.media_url(e["audio_path"].split("/", 1)[1]) if e.get("audio_path") else None
     return render(request, "grammar.html", active="extra", blocks=grammar.blocks(gm),
                   n_met=sum(1 for g in gm if g["met"]), n_total=len(gm),
                   max_met=max([len(g["met"]) for g in gm] + [1]))
@@ -530,7 +543,7 @@ def vocab_page(request: Request, all: int = 0):
     if not all:
         exprs = [e for e in exprs if e["status"] != "new"]
     for e in exprs:
-        e["audio_url"] = "/media/" + e["audio_path"].split("/", 1)[1] if e["audio_path"] else None
+        e["audio_url"] = config.media_url(e["audio_path"].split("/", 1)[1]) if e["audio_path"] else None
     return render(request, "vocab.html", active="extra", exprs=exprs, n_met=n_met, n_all=n_all, show_all=bool(all))
 
 

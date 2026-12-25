@@ -88,7 +88,8 @@ def check(con, kind: str, item_id: int, ok: bool) -> bool:
 # ---------------------------------------------------------------- session ---
 
 def _word_audio() -> dict[str, str]:
-    """The author's pronunciation of single words, cut from the videos (slides.word_clips)."""
+    """The author's pronunciation of single words (slides.word_clips), only clips with nothing but the word in
+    them; for the others the card plays the whole phrase."""
     out: dict[str, str] = {}
     for p in sorted(config.PREPARED.glob("*/vocab.json")):
         try:
@@ -96,13 +97,13 @@ def _word_audio() -> dict[str, str]:
         except (OSError, ValueError):
             continue
         for w in words:
-            if w.get("audio"):
-                out.setdefault(textutil.norm(w["hanzi"]), "/media/" + w["audio"])
+            if w.get("audio") and w.get("clean"):
+                out.setdefault(textutil.norm(w["hanzi"]), config.media_url(w["audio"]))
     return out
 
 
 def _media(path: str | None) -> str | None:
-    return "/media/" + path.split("/", 1)[1] if path else None
+    return config.media_url(path.split("/", 1)[1]) if path else None
 
 
 def _neighbours(w: dict, words: list[dict], seen: set[int]) -> list[str]:

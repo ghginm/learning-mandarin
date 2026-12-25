@@ -132,7 +132,8 @@ page).
 8. **Anki** (`anki.py`): note type "CNL Expression" (Listening card and, if there is a situation, a Situation
    card), deck `Chinese CI`, tags `cnl::mod::…`, `cnl::topic::…`, `cnl::src::…`. New cards are added
    **suspended** and activated when the user starts the module, so modules prepared in advance don't show up in
-   Anki before the video. Media file names carry a content fingerprint (`cnl_<uid>_<md5[:6]>.mp3`).
+   Anki before the video. On the site, clip links carry a version
+   (`config.media_url`), else browsers and Cloudflare keep playing a replaced clip. Media file names carry a content fingerprint (`cnl_<uid>_<md5[:6]>.mp3`).
 
 ## How the agent prepares material
 
@@ -199,7 +200,8 @@ Unsuitable videos: status `skipped` (button in the library). Record the decision
   until the answer, the answer is the original clip. ~10 cards per sitting: up to 7 words, then phrases whose words
   were already shown. About 30 % of the word cards show the word highlighted in a row with 1–2 other known words
   (`ROW_SHARE`; look-alikes sharing a character first). `reading_checks` is a log of answers (don't edit by hand); boxes and due dates are derived from
-  it. Recognised = on two different days. Not in Anki, not in the weekly minutes, no reminders, no handwriting.
+  it. Recognised = on two different days. A word card plays the word's own clip only if it
+  is `clean` in `vocab.json` (recognised as exactly that word), else the phrase. Not in Anki, not in the weekly minutes, no reminders, no handwriting.
   Words need `words.unit` (1 = real word, 0 = segmentation chunk like 我会) and `card_*` (pinyin/meaning in context),
   filled by `cn words` (runs after `cn prepare`).
 - **My vocabulary** (page `/vocab`): all met expressions with search and audio; not yet studied ones behind a switch.
