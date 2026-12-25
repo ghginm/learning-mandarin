@@ -155,11 +155,25 @@ def cmd_slides(a):
               + (f": {' '.join(w + ('' if w in tr else '(not spoken)') for w in miss)}" if miss else ""))
 
 
+def cmd_words(a):
+    """Prepare the words of the expressions for reading practice and the word counters; --force redoes all."""
+    from . import reading
+    print(f"words prepared: {reading.annotate(_con(), force=a.force)}")
+
+
 def cmd_grammar(a):
     """Tag expressions with grammar constructions (grammar map); --force re-tags all."""
     from . import grammar
+    if a.notes:
+        print(f"notes written: {grammar.write_notes(force=a.force)}")
+        return
     con = _con()
     print(f"tagged: {grammar.tag(con, force=a.force)}")
+
+
+def cmd_i18n_zh(a):
+    from . import i18n_zh
+    i18n_zh.run(force=a.force)
 
 
 def cmd_translate(a):
@@ -369,8 +383,16 @@ def main(argv=None):
     s.set_defaults(f=cmd_extras)
     s = sub.add_parser("slides", help="read the author's vocabulary slides and show key-word coverage")
     s.add_argument("video_id", nargs="?"); s.add_argument("--force", action="store_true"); s.set_defaults(f=cmd_slides)
+    s = sub.add_parser("words", help="mark real words and fill their meanings (reading practice, word counters)")
+    s.add_argument("--force", action="store_true")
+    s.set_defaults(f=cmd_words)
     s = sub.add_parser("grammar", help="tag expressions with grammar constructions for the grammar map")
-    s.add_argument("--force", action="store_true"); s.set_defaults(f=cmd_grammar)
+    s.add_argument("--force", action="store_true")
+    s.add_argument("--notes", action="store_true", help="write explanations of the constructions (grammar_notes.json)")
+    s.set_defaults(f=cmd_grammar)
+
+    s = sub.add_parser("i18n-zh", help="translate new interface strings into Chinese (cnlearn/i18n_zh.json)")
+    s.add_argument("--force", action="store_true"); s.set_defaults(f=cmd_i18n_zh)
 
     s = sub.add_parser("anki", help="sync | status | refresh | ankiweb | activate")
     s.add_argument("action", choices=["sync", "status", "refresh", "ankiweb", "activate"])

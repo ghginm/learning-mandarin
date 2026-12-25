@@ -41,7 +41,7 @@ DEFAULTS = {
              "suspend_until_started": True, "exe": ""},
     "youtube": {"cookies_file": "%LOCALAPPDATA%/cnlearn/youtube_cookies.txt"},
     # role "remote": the hosted copy (no GPU / Anki / Claude there; see remote.py). password: login for the site.
-    "server": {"port": 8770, "role": "local", "password": "", "timezone": ""},
+    "server": {"port": 8770, "role": "local", "password": "", "timezone": "", "guest_key": "", "guest_host": ""},
     # on the PC: where the hosted copy lives (ssh host alias, folder, public URL) — `cn remote …`
     "remote": {"host": "", "path": "", "url": ""},
 }

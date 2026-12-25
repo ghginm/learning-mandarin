@@ -70,7 +70,7 @@
               </div>
               <div class="hz hidden">{{ it.hanzi }}</div>
               <div class="py hidden">{{ it.pinyin }}</div>
-              <div class="tr hidden">{% if lang() == 'en' %}{{ it.meaning_en or it.meaning_ru or '' }}{% if it.meaning_en and it.meaning_ru %} <span class="muted">· {{ it.meaning_ru }}</span>{% endif %}{% else %}{{ it.meaning_ru or '' }}{% if it.meaning_en %} <span class="muted">· {{ it.meaning_en }}</span>{% endif %}{% endif %}{% if note %}<div class="note">{{ note }}</div>{% endif %}</div>
+              <div class="tr hidden">{% if lang() != 'ru' %}{{ it.meaning_en or it.meaning_ru or '' }}{% if it.meaning_en and it.meaning_ru %} <span class="muted">· {{ it.meaning_ru }}</span>{% endif %}{% else %}{{ it.meaning_ru or '' }}{% if it.meaning_en %} <span class="muted">· {{ it.meaning_en }}</span>{% endif %}{% endif %}{% if note %}<div class="note">{{ note }}</div>{% endif %}</div>
               <div class="check">
                 <span class="muted small">{{ T("На слух:", "By ear:") }}</span>
                 <button class="tick {{ 'on' if checks.get(it.expression_id) == 1 }}" data-u="1">{{ T("понял", "got it") }}</button>

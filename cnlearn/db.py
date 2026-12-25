@@ -207,6 +207,22 @@ CREATE TABLE IF NOT EXISTS phrase_sets (
     times_practiced INTEGER NOT NULL DEFAULT 0
 );
 
+-- the learner's own notes on grammar constructions (comparisons, explanations they collected)
+CREATE TABLE IF NOT EXISTS grammar_user_notes (
+    gid TEXT PRIMARY KEY,                  -- grammar.CATALOGUE id
+    note TEXT NOT NULL,
+    updated_at TEXT NOT NULL
+);
+
+-- reading practice: a log of answers "recognised this word/phrase in writing" (reading.py derives the state)
+CREATE TABLE IF NOT EXISTS reading_checks (
+    id INTEGER PRIMARY KEY,
+    kind TEXT NOT NULL,                    -- word | phrase
+    item_id INTEGER NOT NULL,              -- words.id | expressions.id
+    ok INTEGER NOT NULL,
+    checked_at TEXT NOT NULL
+);
+
 CREATE TABLE IF NOT EXISTS my_phrases (
     id INTEGER PRIMARY KEY,
     set_id INTEGER NOT NULL REFERENCES phrase_sets(id),
@@ -247,6 +263,12 @@ COLUMNS = [
     ("expressions", "grammar", "TEXT"),     # JSON list of grammar.CATALOGUE ids used by the expression
     ("module_items", "tier", "INTEGER NOT NULL DEFAULT 1"),  # 1 = core phrase, 2 = extra (opens after 1st pass)
     ("my_phrases", "pending", "INTEGER NOT NULL DEFAULT 0"),  # 1 = added without Claude, to be sorted on the PC
+    ("phrase_sets", "note", "TEXT"),
+    ("words", "unit", "INTEGER"),           # 1 = a real word, 0 = a chunk cut by segmentation (reading.annotate)
+    ("words", "card_pinyin", "TEXT"),       # pinyin and meaning as used in the learner's phrases
+    ("words", "card_ru", "TEXT"),
+    ("words", "card_en", "TEXT"),
+    ("expressions", "grammar_marks", "TEXT"),  # JSON {catalogue id: [parts of the sentence forming the construction]}         # the learner's comment on a block (constructions, tips)
 ]
 
 

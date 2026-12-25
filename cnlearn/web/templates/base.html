@@ -5,7 +5,8 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>{% block title %}中文 · Learning{% endblock %}</title>
 <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><rect width='100' height='100' rx='22' fill='%23b83b2e'/><text x='50' y='70' font-size='60' text-anchor='middle' fill='white' font-family='sans-serif'>中</text></svg>">
-<link rel="stylesheet" href="/static/app.css?v=15">
+<link rel="stylesheet" href="/static/app.css?v=20">
+{% if lang() == 'zh' %}<script>window.ZH = {{ zh_js()|tojson }};</script>{% endif %}
 </head>
 <body>
 <header class="top">
@@ -19,17 +20,18 @@
       <a href="/progress" class="{{ 'on' if active=='progress' }}">{{ T("Прогресс", "Progress") }}</a>
     </nav>
     <div class="lang-switch" role="group" aria-label="{{ T('Язык интерфейса', 'Interface language') }}">
-      <a href="/lang/ru" class="{{ 'on' if lang() == 'ru' }}" title="Русский">RU</a><a href="/lang/en" class="{{ 'on' if lang() == 'en' }}" title="English">EN</a>
+      <a href="/lang/ru" class="{{ 'on' if lang() == 'ru' }}" title="Русский">RU</a><a href="/lang/en" class="{{ 'on' if lang() == 'en' }}" title="English">EN</a><a href="/lang/zh" class="{{ 'on' if lang() == 'zh' }}" title="中文">中文</a>
     </div>
   </div>
 </header>
 <main class="wrap">
+{% if guest %}<div class="flash small">{{ T("Режим просмотра: это чужой тренажёр, смотреть можно всё, но изменения не сохраняются.", "View-only mode: this is someone's personal trainer — look around freely, changes are not saved.") }}{% if not demo_host %} <a href="/login?next={{ request.url.path }}">{{ T("Я владелец — войти с паролем", "I'm the owner — log in with the password") }}</a>{% endif %}</div>{% endif %}
 {% if SITE_URL %}<div class="flash small site-note">{{ T("Это локальная копия. Главная — на сайте", "This is the local copy. The main one is on the site") }} <a href="{{ SITE_URL }}">{{ SITE_URL.split('//')[-1] }}</a>.
   {{ T("Занимайтесь лучше там: отсюда прогресс попадёт на сайт только после", "Better study there: progress made here reaches the site only after") }} <code>cn remote sync</code>.</div>{% endif %}
   {% if request.query_params.get('msg') %}<div class="flash">{{ request.query_params.get('msg') }}</div>{% endif %}
   {% block content %}{% endblock %}
 </main>
-<script src="/static/app.js?v=4"></script>
+<script src="/static/app.js?v=5"></script>
 {% block scripts %}{% endblock %}
 </body>
 </html>

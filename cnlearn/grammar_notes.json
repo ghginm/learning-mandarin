@@ -1,0 +1,854 @@
+{
+ "time_before_verb": {
+  "what_ru": "Слова времени (今天, 明天, 昨天, 现在, 晚上) ставятся перед глаголом: либо сразу после того, кто действует, либо в самом начале фразы. Сначала «когда», потом «что делаем».",
+  "what_en": "Time words (今天, 明天, 昨天, 现在, 晚上) go before the verb: either right after the person doing the action or at the very start of the sentence. First \"when\", then \"what happens\".",
+  "example": "我[今天]去学校。",
+  "example_pinyin": "Wǒ jīntiān qù xuéxiào",
+  "example_meaning_ru": "Я сегодня иду в школу.",
+  "example_meaning_en": "I'm going to school today.",
+  "watch_ru": "Не ставьте время в конец, как в «Я иду в школу сегодня»: 我去学校今天 — ошибка.",
+  "watch_en": "Don't put the time at the end like in English: 我去学校今天 is wrong."
+ },
+ "place_zai": {
+  "what_ru": "Чтобы сказать, где происходит действие, говорят 在 + место, а потом глагол. Это как «дома ем» вместо «ем дома».",
+  "what_en": "To say where something happens, use 在 + place, then the verb. Literally \"at home eat\" instead of \"eat at home\".",
+  "example": "我[在]家吃饭。",
+  "example_pinyin": "Wǒ zài jiā chīfàn",
+  "example_meaning_ru": "Я ем дома.",
+  "example_meaning_en": "I eat at home.",
+  "watch_ru": "Место идёт перед глаголом, а не после: 我吃饭在家 — ошибка.",
+  "watch_en": "The place goes before the verb, not after: 我吃饭在家 is wrong."
+ },
+ "zai_location": {
+  "what_ru": "在 само по себе значит «находиться где-то»: 手机在桌子上 — «телефон на столе». После обычных предметов добавляют слово-место: 上 «на», 里 «в», 下 «под».",
+  "what_en": "在 on its own means \"to be located somewhere\": 手机在桌子上 — \"the phone is on the table\". After ordinary objects you add a position word: 上 \"on\", 里 \"in\", 下 \"under\".",
+  "example": "手机[在]桌子[上]。",
+  "example_pinyin": "Shǒujī zài zhuōzi shang",
+  "example_meaning_ru": "Телефон на столе.",
+  "example_meaning_en": "The phone is on the table.",
+  "watch_ru": "После предметов нужно 上/里 (在桌子上, не 在桌子), а после городов и стран — нет (在北京, не 在北京里); и не используйте здесь 是.",
+  "watch_en": "Objects need 上/里 (在桌子上, not 在桌子), but cities and countries don't (在北京, not 在北京里); and don't use 是 here.",
+  "compares": [
+   {
+    "items": [
+     {
+      "zh": "猫[在]沙发上。",
+      "pinyin": "Māo zài shāfā shàng.",
+      "ru": "Кот находится на диване. — полноценное предложение.",
+      "en": "The cat is on the sofa. — a full sentence."
+     },
+     {
+      "zh": "沙发上[的]猫",
+      "pinyin": "Shāfā shàng de māo.",
+      "ru": "Кот, который находится на диване. — описание кота.",
+      "en": "The cat on the sofa. — a description of the cat."
+     }
+    ],
+    "note_ru": "Во втором случае 的 связывает описание с существительным.",
+    "note_en": "In the second one 的 links the description to the noun.",
+    "table": {
+     "cols_ru": [
+      "Предложение",
+      "Описание предмета"
+     ],
+     "cols_en": [
+      "Sentence",
+      "Describing the thing"
+     ],
+     "rows": [
+      [
+       {
+        "zh": "手机[在]桌子上",
+        "pinyin": "Shǒujī zài zhuōzi shàng",
+        "ru": "телефон на столе",
+        "en": "the phone is on the table"
+       },
+       {
+        "zh": "桌子上[的]手机",
+        "pinyin": "zhuōzi shàng de shǒujī",
+        "ru": "телефон, находящийся на столе",
+        "en": "the phone on the table"
+       }
+      ],
+      [
+       {
+        "zh": "人[在]房间里",
+        "pinyin": "Rén zài fángjiān lǐ",
+        "ru": "человек в комнате",
+        "en": "the person is in the room"
+       },
+       {
+        "zh": "房间里[的]人",
+        "pinyin": "fángjiān lǐ de rén",
+        "ru": "человек, находящийся в комнате",
+        "en": "the person in the room"
+       }
+      ],
+      [
+       {
+        "zh": "猫[在]沙发上",
+        "pinyin": "Māo zài shāfā shàng",
+        "ru": "кот на диване",
+        "en": "the cat is on the sofa"
+       },
+       {
+        "zh": "沙发上[的]猫",
+        "pinyin": "shāfā shàng de māo",
+        "ru": "кот, находящийся на диване",
+        "en": "the cat on the sofa"
+       }
+      ]
+     ]
+    }
+   },
+   {
+    "title_ru": "的 между предметом и его частью",
+    "title_en": "的 between a thing and its part",
+    "intro_ru": "Здесь 的 выполняет похожую функцию, но связывает предмет и его пространственную часть:",
+    "intro_en": "Here 的 does a similar job, but links a thing and its spatial part:",
+    "items": [
+     {
+      "zh": "椅子",
+      "pinyin": "yǐzi",
+      "ru": "стул",
+      "en": "chair"
+     },
+     {
+      "zh": "上面",
+      "pinyin": "shàngmiàn",
+      "ru": "верхняя сторона, пространство сверху",
+      "en": "the top side, the space on top"
+     },
+     {
+      "zh": "椅子[的]上面",
+      "pinyin": "yǐzi de shàngmiàn",
+      "ru": "пространство сверху стула",
+      "en": "the space on top of the chair"
+     }
+    ],
+    "note_ru": "Однако в конструкциях с местоположением 的 обычно можно опустить.",
+    "note_en": "But in location phrases 的 can usually be dropped."
+   },
+   {
+    "title_ru": "Когда 的 можно опустить, а когда нельзя",
+    "title_en": "When 的 can be dropped and when it can't",
+    "intro_ru": "Все три варианта грамматически допустимы:",
+    "intro_en": "All three are grammatically fine:",
+    "items": [
+     {
+      "zh": "我的手机在椅子[的]上面。",
+      "pinyin": "Wǒ de shǒujī zài yǐzi de shàngmiàn.",
+      "ru": "Мой телефон на стуле.",
+      "en": "My phone is on the chair."
+     },
+     {
+      "zh": "我的手机在椅子上面。",
+      "pinyin": "Wǒ de shǒujī zài yǐzi shàngmiàn.",
+      "ru": "Мой телефон на стуле. — естественнее",
+      "en": "My phone is on the chair. — more natural"
+     },
+     {
+      "zh": "我的手机在椅子上。",
+      "pinyin": "Wǒ de shǒujī zài yǐzi shàng.",
+      "ru": "Мой телефон на стуле. — естественнее",
+      "en": "My phone is on the chair. — more natural"
+     },
+     {
+      "zh": "椅子上[的]手机",
+      "pinyin": "yǐzi shàng de shǒujī",
+      "ru": "телефон, находящийся на стуле — здесь 的 обязательно",
+      "en": "the phone on the chair — 的 is required here"
+     }
+    ],
+    "note_ru": "Последние два варианта звучат естественнее в повседневной речи. А вот в 椅子上的手机 (телефон, находящийся на стуле) 的 уже необходимо, поскольку 椅子上 описывает 手机.",
+    "note_en": "The last two sound more natural in everyday speech. But in 椅子上的手机 (the phone on the chair) 的 is required, because 椅子上 describes 手机."
+   }
+  ]
+ },
+ "shi": {
+  "what_ru": "是 связывает два существительных: «A — это B». Используется, чтобы сказать, кто ты, кем работаешь, что это за вещь.",
+  "what_en": "是 links two nouns: \"A is B\". Use it to say who someone is, what their job is, or what something is.",
+  "example": "我[是]学生。",
+  "example_pinyin": "Wǒ shì xuésheng",
+  "example_meaning_ru": "Я студент.",
+  "example_meaning_en": "I'm a student.",
+  "watch_ru": "Перед прилагательными 是 не ставят: «я занят» — 我很忙, а не 我是忙.",
+  "watch_en": "Don't use 是 before adjectives: \"I'm busy\" is 我很忙, not 我是忙."
+ },
+ "hen_adj": {
+  "what_ru": "Прилагательное само работает как сказуемое — глагол «быть» не нужен. Перед ним обычно ставят 很; в речи оно часто почти ничего не значит и не обязательно переводится как «очень».",
+  "what_en": "An adjective works as the predicate by itself — no \"to be\" needed. People usually put 很 before it; in speech it often adds little and doesn't really mean \"very\".",
+  "example": "今天[很]热。",
+  "example_pinyin": "Jīntiān hěn rè",
+  "example_meaning_ru": "Сегодня жарко.",
+  "example_meaning_en": "It's hot today.",
+  "watch_ru": "Не добавляйте 是 (他是高 — ошибка); а без 很 фраза звучит как сравнение («а вот сегодня — жарко»).",
+  "watch_en": "Don't add 是 (他是高 is wrong); without 很 the sentence sounds like a comparison (\"today, unlike…, is hot\")."
+ },
+ "you": {
+  "what_ru": "有 значит «у меня есть», а также «где-то есть / имеется»: 桌子上有一本书 — «на столе есть книга». Отрицание — 没有: «нет, не имею».",
+  "what_en": "有 means \"to have\" and also \"there is/are\": 桌子上有一本书 — \"there's a book on the table\". The negative is 没有: \"don't have / there isn't\".",
+  "example": "我[有]一个哥哥。",
+  "example_pinyin": "Wǒ yǒu yí ge gēge",
+  "example_meaning_ru": "У меня есть старший брат.",
+  "example_meaning_en": "I have an older brother.",
+  "watch_ru": "Отрицание 有 — всегда 没有, никогда не 不有.",
+  "watch_en": "The negative of 有 is always 没有, never 不有."
+ },
+ "bu": {
+  "what_ru": "不 ставится перед глаголом или прилагательным и значит «не»: для привычек, желаний, будущего и описаний. 我不喝咖啡 — «я (вообще) не пью кофе».",
+  "what_en": "不 goes before a verb or adjective and means \"not\": for habits, wishes, the future and descriptions. 我不喝咖啡 — \"I don't drink coffee (in general)\".",
+  "example": "我[不]喝咖啡。",
+  "example_pinyin": "Wǒ bù hē kāfēi",
+  "example_meaning_ru": "Я не пью кофе.",
+  "example_meaning_en": "I don't drink coffee.",
+  "watch_ru": "Для «не сделал, не было» нужно 没: 我昨天没去, а не 我昨天不去; перед 4-м тоном 不 читается bú (不是 bú shì).",
+  "watch_en": "For \"didn't (happen)\" use 没: 我昨天没去, not 我昨天不去; before a 4th tone 不 is said bú (不是 bú shì)."
+ },
+ "mei": {
+  "what_ru": "没 (или 没有) перед глаголом значит «не сделал / ещё не»: действие не произошло. Так отвечают, например, на 你吃饭了吗？ — 没吃。",
+  "what_en": "没 (or 没有) before a verb means \"didn't / haven't yet\": the action didn't happen. For example, the answer to 你吃饭了吗？ is 没吃。",
+  "example": "我[没]吃早饭。",
+  "example_pinyin": "Wǒ méi chī zǎofàn",
+  "example_meaning_ru": "Я не завтракал.",
+  "example_meaning_en": "I didn't have breakfast.",
+  "watch_ru": "С 没 не ставят 了: 我没吃了 — ошибка, правильно 我没吃.",
+  "watch_en": "Don't add 了 with 没: 我没吃了 is wrong, say 我没吃."
+ },
+ "ma": {
+  "what_ru": "Чтобы задать вопрос «да/нет», берут обычное утверждение и добавляют в конце 吗. Порядок слов не меняется.",
+  "what_en": "To ask a yes/no question, take a normal statement and add 吗 at the end. The word order stays the same.",
+  "example": "你是老师[吗]？",
+  "example_pinyin": "Nǐ shì lǎoshī ma",
+  "example_meaning_ru": "Вы учитель?",
+  "example_meaning_en": "Are you a teacher?",
+  "watch_ru": "Не ставьте 吗 в вопрос, где уже есть 什么/哪儿/谁: 你去哪儿吗 — ошибка.",
+  "watch_en": "Don't use 吗 in a question that already has 什么/哪儿/谁: 你去哪儿吗 is wrong."
+ },
+ "ne": {
+  "what_ru": "呢 после слова значит «а как насчёт…?»: 你呢？ — «а ты?», чтобы вернуть вопрос собеседнику. Ещё 我的手机呢？ — «а где мой телефон?».",
+  "what_en": "呢 after a word means \"what about…?\": 你呢？ — \"and you?\", to bounce a question back. Also 我的手机呢？ — \"where's my phone?\".",
+  "example": "我很好，你[呢]？",
+  "example_pinyin": "Wǒ hěn hǎo, nǐ ne",
+  "example_meaning_ru": "У меня всё хорошо, а у тебя?",
+  "example_meaning_en": "I'm fine, and you?",
+  "watch_ru": "呢 не делает вопрос «да/нет» из целой фразы — для этого нужно 吗.",
+  "watch_en": "呢 doesn't turn a whole statement into a yes/no question — that's what 吗 is for."
+ },
+ "question_words": {
+  "what_ru": "Вопросительное слово стоит там же, где будет стоять ответ: 你吃什么？ — 我吃米饭。 Порядок слов как в обычной фразе, 吗 не нужно.",
+  "what_en": "The question word sits exactly where the answer will go: 你吃什么？ — 我吃米饭。 Normal word order, no 吗.",
+  "example": "你叫[什么]名字？",
+  "example_pinyin": "Nǐ jiào shénme míngzi",
+  "example_meaning_ru": "Как тебя зовут?",
+  "example_meaning_en": "What's your name?",
+  "watch_ru": "Не выносите вопросительное слово в начало, как в «Что ты ешь?»: правильно 你吃什么, а не 什么你吃.",
+  "watch_en": "Don't move the question word to the front like in English: say 你吃什么, not 什么你吃."
+ },
+ "de_possession": {
+  "what_ru": "的 соединяет «чей/какой» с предметом: сначала владелец или описание, потом 的, потом сам предмет. 哥哥的书 — «книга брата», 好吃的菜 — «вкусная еда».",
+  "what_en": "的 links \"whose/what kind\" to a thing: owner or description first, then 的, then the thing. 哥哥的书 — \"my brother's book\", 好吃的菜 — \"tasty food\".",
+  "example": "这是我[的]手机。",
+  "example_pinyin": "Zhè shì wǒ de shǒujī",
+  "example_meaning_ru": "Это мой телефон.",
+  "example_meaning_en": "This is my phone.",
+  "watch_ru": "Владелец всегда идёт первым (哥哥的书, не 书的哥哥); с близкими людьми 的 часто опускают: 我妈妈, 我朋友.",
+  "watch_en": "The owner always comes first (哥哥的书, not 书的哥哥); with close people 的 is often dropped: 我妈妈, 我朋友.",
+  "compares": [
+   {
+    "items": [
+     {
+      "zh": "猫[在]沙发上。",
+      "pinyin": "Māo zài shāfā shàng.",
+      "ru": "Кот находится на диване. — полноценное предложение.",
+      "en": "The cat is on the sofa. — a full sentence."
+     },
+     {
+      "zh": "沙发上[的]猫",
+      "pinyin": "Shāfā shàng de māo.",
+      "ru": "Кот, который находится на диване. — описание кота.",
+      "en": "The cat on the sofa. — a description of the cat."
+     }
+    ],
+    "note_ru": "Во втором случае 的 связывает описание с существительным.",
+    "note_en": "In the second one 的 links the description to the noun.",
+    "table": {
+     "cols_ru": [
+      "Предложение",
+      "Описание предмета"
+     ],
+     "cols_en": [
+      "Sentence",
+      "Describing the thing"
+     ],
+     "rows": [
+      [
+       {
+        "zh": "手机[在]桌子上",
+        "pinyin": "Shǒujī zài zhuōzi shàng",
+        "ru": "телефон на столе",
+        "en": "the phone is on the table"
+       },
+       {
+        "zh": "桌子上[的]手机",
+        "pinyin": "zhuōzi shàng de shǒujī",
+        "ru": "телефон, находящийся на столе",
+        "en": "the phone on the table"
+       }
+      ],
+      [
+       {
+        "zh": "人[在]房间里",
+        "pinyin": "Rén zài fángjiān lǐ",
+        "ru": "человек в комнате",
+        "en": "the person is in the room"
+       },
+       {
+        "zh": "房间里[的]人",
+        "pinyin": "fángjiān lǐ de rén",
+        "ru": "человек, находящийся в комнате",
+        "en": "the person in the room"
+       }
+      ],
+      [
+       {
+        "zh": "猫[在]沙发上",
+        "pinyin": "Māo zài shāfā shàng",
+        "ru": "кот на диване",
+        "en": "the cat is on the sofa"
+       },
+       {
+        "zh": "沙发上[的]猫",
+        "pinyin": "shāfā shàng de māo",
+        "ru": "кот, находящийся на диване",
+        "en": "the cat on the sofa"
+       }
+      ]
+     ]
+    }
+   },
+   {
+    "title_ru": "的 между предметом и его частью",
+    "title_en": "的 between a thing and its part",
+    "intro_ru": "Здесь 的 выполняет похожую функцию, но связывает предмет и его пространственную часть:",
+    "intro_en": "Here 的 does a similar job, but links a thing and its spatial part:",
+    "items": [
+     {
+      "zh": "椅子",
+      "pinyin": "yǐzi",
+      "ru": "стул",
+      "en": "chair"
+     },
+     {
+      "zh": "上面",
+      "pinyin": "shàngmiàn",
+      "ru": "верхняя сторона, пространство сверху",
+      "en": "the top side, the space on top"
+     },
+     {
+      "zh": "椅子[的]上面",
+      "pinyin": "yǐzi de shàngmiàn",
+      "ru": "пространство сверху стула",
+      "en": "the space on top of the chair"
+     }
+    ],
+    "note_ru": "Однако в конструкциях с местоположением 的 обычно можно опустить.",
+    "note_en": "But in location phrases 的 can usually be dropped."
+   },
+   {
+    "title_ru": "Когда 的 можно опустить, а когда нельзя",
+    "title_en": "When 的 can be dropped and when it can't",
+    "intro_ru": "Все три варианта грамматически допустимы:",
+    "intro_en": "All three are grammatically fine:",
+    "items": [
+     {
+      "zh": "我的手机在椅子[的]上面。",
+      "pinyin": "Wǒ de shǒujī zài yǐzi de shàngmiàn.",
+      "ru": "Мой телефон на стуле.",
+      "en": "My phone is on the chair."
+     },
+     {
+      "zh": "我的手机在椅子上面。",
+      "pinyin": "Wǒ de shǒujī zài yǐzi shàngmiàn.",
+      "ru": "Мой телефон на стуле. — естественнее",
+      "en": "My phone is on the chair. — more natural"
+     },
+     {
+      "zh": "我的手机在椅子上。",
+      "pinyin": "Wǒ de shǒujī zài yǐzi shàng.",
+      "ru": "Мой телефон на стуле. — естественнее",
+      "en": "My phone is on the chair. — more natural"
+     },
+     {
+      "zh": "椅子上[的]手机",
+      "pinyin": "yǐzi shàng de shǒujī",
+      "ru": "телефон, находящийся на стуле — здесь 的 обязательно",
+      "en": "the phone on the chair — 的 is required here"
+     }
+    ],
+    "note_ru": "Последние два варианта звучат естественнее в повседневной речи. А вот в 椅子上的手机 (телефон, находящийся на стуле) 的 уже необходимо, поскольку 椅子上 описывает 手机.",
+    "note_en": "The last two sound more natural in everyday speech. But in 椅子上的手机 (the phone on the chair) 的 is required, because 椅子上 describes 手机."
+   }
+  ]
+ },
+ "measure_words": {
+  "what_ru": "Между числом и существительным обязательно ставится счётное слово: 一个人, 一杯水, 一本书. Самое частое и универсальное — 个.",
+  "what_en": "Between a number and a noun you always need a measure word: 一个人, 一杯水, 一本书. The most common, all-purpose one is 个.",
+  "example": "我有两[个]朋友。",
+  "example_pinyin": "Wǒ yǒu liǎng ge péngyou",
+  "example_meaning_ru": "У меня два друга.",
+  "example_meaning_en": "I have two friends.",
+  "watch_ru": "Нельзя сказать 两朋友 без счётного слова; и «два» перед ним — 两, а не 二.",
+  "watch_en": "You can't say 两朋友 without a measure word; and \"two\" before it is 两, not 二."
+ },
+ "this_that": {
+  "what_ru": "这 — «этот», 那 — «тот». Перед существительным обычно добавляют счётное слово: 这个人, 那本书; а в 这是… («это — …») оно не нужно.",
+  "what_en": "这 means \"this\", 那 means \"that\". Before a noun you usually add a measure word: 这个人, 那本书; in 这是… (\"this is…\") you don't need one.",
+  "example": "[这个]多少钱？",
+  "example_pinyin": "Zhège duōshao qián",
+  "example_meaning_ru": "Сколько это стоит?",
+  "example_meaning_en": "How much is this?",
+  "watch_ru": "Не путайте 那 nà «тот» и 哪 nǎ «который?» — отличаются только тоном.",
+  "watch_en": "Don't mix up 那 nà \"that\" and 哪 nǎ \"which?\" — only the tone is different."
+ },
+ "numbers_time": {
+  "what_ru": "Даты и время говорят от большего к меньшему: месяц → число → день недели → часть дня → час. 月 — месяц, 号 — число, 星期 — неделя (星期一 = понедельник), 点 — час. Всё время ставится в начало, до глагола.",
+  "what_en": "Dates and times go from big to small: month → day → weekday → part of day → hour. 月 is month, 号 is the date, 星期 is week (星期一 = Monday), 点 is o'clock. The whole time phrase comes early, before the verb.",
+  "example": "我[三月五号]下午[两点]来。",
+  "example_pinyin": "Wǒ sān yuè wǔ hào xiàwǔ liǎng diǎn lái",
+  "example_meaning_ru": "Я приду пятого марта в два часа дня.",
+  "example_meaning_en": "I'll come on March 5th at 2 p.m.",
+  "watch_ru": "«Два часа» — это 两点, а не 二点; и время ставится перед глаголом, а не в конце, как часто бывает в русском.",
+  "watch_en": "Two o'clock is 两点, not 二点, and the time goes before the verb, not at the end of the sentence."
+ },
+ "xiang": {
+  "what_ru": "想 + глагол — «хочу», «хотелось бы», «думаю сделать». Звучит мягко и вежливо, поэтому его очень часто слышно в разговоре о планах и желаниях.",
+  "what_en": "想 + verb means \"want to\" or \"would like to\", also \"thinking of doing\". It sounds soft and polite, so it's used all the time when talking about wishes and plans.",
+  "example": "我[想]喝茶。",
+  "example_pinyin": "Wǒ xiǎng hē chá",
+  "example_meaning_ru": "Я хочу чаю (выпить чай).",
+  "example_meaning_en": "I'd like to drink some tea.",
+  "watch_ru": "Без глагола после него 想 значит «думать» или «скучать»: 我想你 = «я скучаю по тебе».",
+  "watch_en": "Without a verb after it, 想 means \"think\" or \"miss\": 我想你 = \"I miss you\"."
+ },
+ "yao": {
+  "what_ru": "要 звучит твёрже, чем 想: «хочу», «надо», «собираюсь». С существительным значит «хочу / возьму это» (в кафе, в магазине), с глаголом — «надо» или «собираюсь».",
+  "what_en": "要 is firmer than 想: \"want\", \"need to\", \"going to\". With a noun it means \"I want / I'll take\" (in shops and cafés); with a verb it means \"need to\" or \"will\".",
+  "example": "我[要]一杯咖啡。",
+  "example_pinyin": "Wǒ yào yì bēi kāfēi",
+  "example_meaning_ru": "Мне чашку кофе.",
+  "example_meaning_en": "I'll have a cup of coffee.",
+  "watch_ru": "«Не хочу» — это 不想; 不要 значит «не надо!» или «не делай!».",
+  "watch_en": "\"I don't want to\" is 不想; 不要 means \"don't!\" or \"no thanks\"."
+ },
+ "hui": {
+  "what_ru": "会 + глагол — «уметь»: навык, которому научился (плавать, водить, говорить по-китайски). Ещё 会 значит «будет / скорее всего»: 明天会下雨 — «завтра, наверное, будет дождь».",
+  "what_en": "会 + verb means \"can\" for a skill you learned (swim, drive, speak Chinese). It also means \"will / is likely to\": 明天会下雨 = \"it'll probably rain tomorrow\".",
+  "example": "我[会]说一点儿中文。",
+  "example_pinyin": "Wǒ huì shuō yìdiǎnr Zhōngwén",
+  "example_meaning_ru": "Я немного говорю по-китайски.",
+  "example_meaning_en": "I can speak a little Chinese.",
+  "watch_ru": "Навык — 会, а возможность прямо сейчас — 能: 我会游泳, 但今天不能游 («умею плавать, но сегодня не могу»).",
+  "watch_en": "Learned skill = 会, able right now = 能: 我会游泳，但今天不能游 (\"I can swim, but I can't today\")."
+ },
+ "neng_keyi": {
+  "what_ru": "能 — «могу» (есть силы, время, возможность). 可以 — «можно» (разрешение). В просьбах оба звучат похоже: 我可以…吗？ / 你能…吗？",
+  "what_en": "能 means \"can\" (have the ability, time, chance). 可以 means \"may / it's allowed\". In requests they overlap: 我可以…吗？/ 你能…吗？",
+  "example": "我[可以]坐这儿吗？",
+  "example_pinyin": "Wǒ kěyǐ zuò zhèr ma",
+  "example_meaning_ru": "Можно я здесь сяду?",
+  "example_meaning_en": "Can I sit here?",
+  "watch_ru": "«Не могу» обычно 不能; 不可以 звучит как строгий запрет — «нельзя».",
+  "watch_en": "\"Can't\" is usually 不能; 不可以 sounds like a strict \"not allowed\"."
+ },
+ "xihuan": {
+  "what_ru": "喜欢 — «нравится, люблю». После него сразу идёт предмет или действие: 喜欢茶, 喜欢看电影. Так говорят о вкусах и хобби.",
+  "what_en": "喜欢 means \"like\". It's followed directly by a thing or an activity: 喜欢茶, 喜欢看电影. Used for tastes and hobbies.",
+  "example": "我[喜欢]看电影。",
+  "example_pinyin": "Wǒ xǐhuan kàn diànyǐng",
+  "example_meaning_ru": "Я люблю смотреть фильмы.",
+  "example_meaning_en": "I like watching movies.",
+  "watch_ru": "Не как русское «мне нравится»: подлежащее — тот, кто любит: 我喜欢, а не «мне».",
+  "watch_en": "Unlike Russian «мне нравится», the person who likes is the subject: 我喜欢."
+ },
+ "le_completion": {
+  "what_ru": "了 сразу после глагола говорит: действие уже сделано. Особенно часто, когда есть количество: 买了两个, 吃了一碗.",
+  "what_en": "了 right after a verb says the action is done. It's especially common with an amount: 买了两个, 吃了一碗.",
+  "example": "我买[了]两个苹果。",
+  "example_pinyin": "Wǒ mǎi le liǎng ge píngguǒ",
+  "example_meaning_ru": "Я купил два яблока.",
+  "example_meaning_en": "I bought two apples.",
+  "watch_ru": "В отрицании 了 убирают: 我没买, а не 我没买了 и не 我不买了.",
+  "watch_en": "In the negative, drop 了: 我没买, not 我没买了."
+ },
+ "le_change": {
+  "what_ru": "了 в конце фразы значит «стало так», «теперь уже»: ситуация изменилась. 我饿了 — «я проголодался», 下雨了 — «пошёл дождь».",
+  "what_en": "了 at the end of a sentence means \"now it's like this\" — something changed. 我饿了 = \"I'm hungry now\", 下雨了 = \"it's started raining\".",
+  "example": "我饿[了]。",
+  "example_pinyin": "Wǒ è le",
+  "example_meaning_ru": "Я проголодался.",
+  "example_meaning_en": "I'm hungry (now).",
+  "watch_ru": "不…了 значит «уже не / больше не»: 我不吃了 — «я больше не буду есть».",
+  "watch_en": "不…了 means \"not anymore\": 我不吃了 = \"I won't eat any more\"."
+ },
+ "tai_le": {
+  "what_ru": "太 + прилагательное + 了 — «слишком» или просто «очень!» с эмоцией. 太贵了 — «слишком дорого», 太好了 — «отлично!».",
+  "what_en": "太 + adjective + 了 means \"too\" or just an emotional \"so…!\". 太贵了 = \"too expensive\", 太好了 = \"great!\".",
+  "example": "这个[太]贵[了]！",
+  "example_pinyin": "Zhège tài guì le",
+  "example_meaning_ru": "Это слишком дорого!",
+  "example_meaning_en": "This is too expensive!",
+  "watch_ru": "不太 + прилагательное — «не очень», и тогда 了 не нужен: 不太贵.",
+  "watch_en": "不太 + adjective means \"not very\", and then there's no 了: 不太贵."
+ },
+ "yidian": {
+  "what_ru": "有一点 (有点儿) перед прилагательным — «немного», обычно с недовольством: 有点儿冷. 一点 после прилагательного — «чуть больше / чуть меньше», для сравнения или просьбы: 便宜一点.",
+  "what_en": "有一点 (有点儿) before an adjective means \"a bit\", usually a mild complaint: 有点儿冷. 一点 after an adjective means \"a bit more\", for comparing or asking: 便宜一点.",
+  "example": "这个[有一点]贵，便宜[一点]吧。",
+  "example_pinyin": "Zhège yǒu yìdiǎn guì, piányi yìdiǎn ba",
+  "example_meaning_ru": "Это немного дороговато, давайте чуть дешевле.",
+  "example_meaning_en": "This is a bit expensive — make it a little cheaper.",
+  "watch_ru": "Нельзя сказать «一点贵»: перед прилагательным нужен 有.",
+  "watch_en": "Don't say 一点贵 — before the adjective you need 有."
+ },
+ "ye_dou": {
+  "what_ru": "也 — «тоже», 都 — «все, оба». Оба слова ставятся после того, о ком речь, прямо перед глаголом.",
+  "what_en": "也 means \"also\", 都 means \"all / both\". Both go after the subject, right before the verb.",
+  "example": "我们[都]是学生，他[也]是。",
+  "example_pinyin": "Wǒmen dōu shì xuésheng, tā yě shì",
+  "example_meaning_ru": "Мы все студенты, и он тоже.",
+  "example_meaning_en": "We're all students, and he is too.",
+  "watch_ru": "Не ставь их в начало, как русское «тоже я»: нужно 我也去, а не 也我去; если нужны оба, порядок 也都.",
+  "watch_en": "Never put them before the subject: 我也去, not 也我去; together the order is 也都."
+ },
+ "he_gen": {
+  "what_ru": "和 — «и» между двумя предметами или людьми: 我和你. 跟 + кто + глагол — «делать что-то с кем-то», часто с 一起 («вместе»).",
+  "what_en": "和 is \"and\" between two nouns or people: 我和你. 跟 + person + verb means \"do something with someone\", often with 一起 (\"together\").",
+  "example": "我[跟]妈妈一起看电视。",
+  "example_pinyin": "Wǒ gēn māma yìqǐ kàn diànshì",
+  "example_meaning_ru": "Я смотрю телевизор с мамой.",
+  "example_meaning_en": "I watch TV with my mom.",
+  "watch_ru": "和 соединяет только слова, а не действия или фразы: «и потом» — это 然后, а не 和.",
+  "watch_en": "和 only links nouns, not verbs or sentences — for \"and then\" use 然后."
+ },
+ "qu_lai_purpose": {
+  "what_ru": "去/来 + место + действие — «пойти куда-то, чтобы что-то сделать». Слово «чтобы» не нужно: цель просто идёт после места.",
+  "what_en": "去/来 + place + action means \"go/come somewhere to do something\". No word for \"to\" is needed — the action just follows the place.",
+  "example": "我[去]超市买水果。",
+  "example_pinyin": "Wǒ qù chāoshì mǎi shuǐguǒ",
+  "example_meaning_ru": "Я иду в супермаркет за фруктами.",
+  "example_meaning_en": "I'm going to the supermarket to buy fruit.",
+  "watch_ru": "Порядок строгий: сначала 去 + место, потом действие; не 我买水果去超市.",
+  "watch_en": "Order is fixed: 去 + place first, then the action — not 我买水果去超市."
+ },
+ "ba_suggestion": {
+  "what_ru": "吧 в конце фразы делает её мягким предложением — «давай…», «ну, …». 我们走吧 — «пошли». Ещё 吧 смягчает приказ или превращает фразу в догадку.",
+  "what_en": "吧 at the end turns a sentence into a soft suggestion — \"let's…\". 我们走吧 = \"let's go\". It also softens a request or makes a guess.",
+  "example": "我们走[吧]！",
+  "example_pinyin": "Wǒmen zǒu ba",
+  "example_meaning_ru": "Давай пойдём!",
+  "example_meaning_en": "Let's go!",
+  "watch_ru": "В вопросе 吧 — это догадка «…, да?»: 你是老师吧？ — «вы ведь учитель?», а 吗 — обычный вопрос.",
+  "watch_en": "In a question, 吧 is a guess (\"…, right?\"): 你是老师吧？ = \"you're a teacher, right?\", while 吗 is a neutral question."
+ },
+ "progressive": {
+  "what_ru": "在 (или 正在) перед глаголом значит, что действие идёт прямо сейчас: «я как раз смотрю», «он сейчас ест». В разговоре в конце фразы часто добавляют 呢. 正在 подчёркивает «именно в эту минуту».",
+  "what_en": "在 (or 正在) before a verb means the action is going on right now: \"I'm watching\", \"she's cooking\". In speech people often add 呢 at the end. 正在 stresses \"right at this moment\".",
+  "example": "妈妈[正在]做饭[呢]。",
+  "example_pinyin": "Māma zhèngzài zuò fàn ne.",
+  "example_meaning_ru": "Мама сейчас готовит.",
+  "example_meaning_en": "Mom is cooking right now.",
+  "watch_ru": "Отрицание — 没(在): 我没在看电视, а не 不在看.",
+  "watch_en": "The negative is 没(在): 我没在看电视, not 不在看."
+ },
+ "verb_reduplication": {
+  "what_ru": "Если повторить глагол (看看, 试试) или добавить 一下 (等一下), действие звучит коротко и легко: «взглянуть», «попробовать», «подождать минутку». Так просьбы звучат мягче и вежливее.",
+  "what_en": "Doubling a verb (看看, 试试) or adding 一下 (等一下) makes the action short and casual: \"take a look\", \"give it a try\", \"wait a sec\". It makes requests sound softer and friendlier.",
+  "example": "我可以[试试]吗？",
+  "example_pinyin": "Wǒ kěyǐ shìshi ma?",
+  "example_meaning_ru": "Можно я попробую?",
+  "example_meaning_en": "Can I give it a try?",
+  "watch_ru": "Второй слог произносится без тона, а двусложные глаголы удваиваются целиком: 休息休息, а не 休休息.",
+  "watch_en": "The repeated syllable is said in the neutral tone, and two-syllable verbs repeat whole: 休息休息, not 休休息."
+ },
+ "ba": {
+  "what_ru": "把 выносит предмет перед глаголом, чтобы сказать, что с ним сделали или куда его дели: «положи телефон на стол», «закрой дверь». Очень частая конструкция в просьбах и командах.",
+  "what_en": "把 moves the object in front of the verb to say what you do to it or where it goes: \"put the phone on the table\", \"close the door\". It's very common in requests and instructions.",
+  "example": "你[把]手机给我。",
+  "example_pinyin": "Nǐ bǎ shǒujī gěi wǒ.",
+  "example_meaning_ru": "Дай мне телефон.",
+  "example_meaning_en": "Give me the phone.",
+  "watch_ru": "Глагол не может стоять один в конце: нужно что-то после него (给我, 放在桌子上, 吃完了), и с 喜欢/知道 把 не используют.",
+  "watch_en": "The verb can't stand alone at the end: it needs something after it (给我, 放在桌子上, 吃完了), and 把 isn't used with 喜欢/知道.",
+  "compares": [
+   {
+    "items": [
+     {
+      "zh": "我关[上]窗户。",
+      "pinyin": "Wǒ guānshàng chuānghu.",
+      "ru": "Я закрываю окно.",
+      "en": "I close the window."
+     },
+     {
+      "zh": "我[把]窗户关[上]。",
+      "pinyin": "Wǒ bǎ chuānghu guānshàng.",
+      "ru": "Я закрываю окно (акцент на результате действия над окном).",
+      "en": "I close the window (the focus is on what happens to the window)."
+     }
+    ],
+    "note_ru": "Смысл тот же, меняется порядок: с 把 предмет (窗户) встаёт перед глаголом, а в конце остаётся результат (关上) — «окно → закрыто».",
+    "note_en": "Same meaning, different order: with 把 the object (窗户) comes before the verb and the result (关上) ends the sentence — \"the window → closed\"."
+   }
+  ]
+ },
+ "result_complement": {
+  "what_ru": "Второе слово после глагола говорит, чем закончилось действие: 吃完 — доел, 听懂 — понял на слух, 打开 — открыл, 洗干净 — отмыл. По-русски это часто приставка: сделал, доел, понял.",
+  "what_en": "A second word after the verb tells you how the action ended up: 吃完 \"finish eating\", 听懂 \"understand (by listening)\", 打开 \"open\", 洗干净 \"wash clean\". It shows the result, not just the attempt.",
+  "example": "我吃[完]饭了。",
+  "example_pinyin": "Wǒ chī wán fàn le.",
+  "example_meaning_ru": "Я поел (доел).",
+  "example_meaning_en": "I've finished eating.",
+  "watch_ru": "Отрицание — 没: 我没听懂 («не понял»); 看 — «смотреть», а 看见 — «увидеть».",
+  "watch_en": "Negate with 没: 我没听懂 (\"I didn't catch it\"); 看 is \"look\", but 看见 is \"see\"."
+ },
+ "direction_complement": {
+  "what_ru": "После глагола движения ставят 来 или 去 (и 上, 下, 出, 进…), чтобы показать, куда идёт движение: 进来 — войти сюда, 出去 — выйти отсюда, 下来 — спуститься сюда.",
+  "what_en": "After a movement verb you add 来 or 去 (plus 上, 下, 出, 进…) to show the direction: 进来 \"come in\", 出去 \"go out\", 下来 \"come down\".",
+  "example": "他跑[出去]了。",
+  "example_pinyin": "Tā pǎo chūqu le.",
+  "example_meaning_ru": "Он выбежал (наружу).",
+  "example_meaning_en": "He ran out.",
+  "watch_ru": "来 — к говорящему, 去 — от говорящего; место ставят перед 来/去: 回家去, 进房间来.",
+  "watch_en": "来 means toward the speaker, 去 away; a place goes before 来/去: 回家去, 进房间来."
+ },
+ "guo": {
+  "what_ru": "过 после глагола значит «когда-то уже делал, есть такой опыт»: 我去过北京 — я бывал в Пекине. Часто в вопросах «ты когда-нибудь…?»: 你吃过…吗？",
+  "what_en": "过 after a verb means \"have done it before, at some point\": 我去过北京 \"I've been to Beijing\". It's common in \"have you ever…?\" questions: 你吃过…吗？",
+  "example": "我去[过]北京。",
+  "example_pinyin": "Wǒ qù guo Běijīng.",
+  "example_meaning_ru": "Я бывал в Пекине.",
+  "example_meaning_en": "I've been to Beijing.",
+  "watch_ru": "Отрицание — 没(有)…过: 我没去过, а не 不去过.",
+  "watch_en": "The negative is 没(有)…过: 我没去过, not 不去过."
+ },
+ "bi": {
+  "what_ru": "«A 比 B + прилагательное» значит «A …-ее, чем B»: 今天比昨天冷 — сегодня холоднее, чем вчера. Чтобы сказать «намного», добавляют 多了 или 得多 после прилагательного.",
+  "what_en": "\"A 比 B + adjective\" means \"A is more … than B\": 今天比昨天冷 \"today is colder than yesterday\". To say \"much more\", add 多了 or 得多 after the adjective.",
+  "example": "今天[比]昨天冷。",
+  "example_pinyin": "Jīntiān bǐ zuótiān lěng.",
+  "example_meaning_ru": "Сегодня холоднее, чем вчера.",
+  "example_meaning_en": "Today is colder than yesterday.",
+  "watch_ru": "Не ставьте 很 перед прилагательным (не 比昨天很冷) — вместо него 更 или 一点儿; «не такой, как» — 没有…那么.",
+  "watch_en": "Don't put 很 before the adjective (not 比昨天很冷) — use 更 or 一点儿 instead; \"not as … as\" is 没有…那么."
+ },
+ "shi_de": {
+  "what_ru": "是…的 используют, когда уже известно, что что-то произошло, и хотят подчеркнуть подробность: когда, где, как или с кем. Типичный вопрос: 你是什么时候来的？ — Когда ты приехал?",
+  "what_en": "是…的 is used when we already know something happened and want to focus on a detail: when, where, how or with whom. Typical question: 你是什么时候来的？ \"When did you get here?\"",
+  "example": "你[是]什么时候来[的]？",
+  "example_pinyin": "Nǐ shì shénme shíhou lái de?",
+  "example_meaning_ru": "Когда ты приехал?",
+  "example_meaning_en": "When did you get here?",
+  "watch_ru": "Только о прошлом, уже случившемся; в речи 是 часто выпадает, а 的 остаётся: 我坐飞机来的.",
+  "watch_en": "Only for things that already happened; in speech 是 is often dropped but 的 stays: 我坐飞机来的."
+ },
+ "yong_tool": {
+  "what_ru": "用 + предмет перед глаголом говорит, чем или с помощью чего делают действие: 用筷子吃饭 — есть палочками, 用手机看 — смотреть на телефоне. Это как русский творительный падеж.",
+  "what_en": "用 + thing before the verb tells you what you do it with: 用筷子吃饭 \"eat with chopsticks\", 用手机看 \"watch on the phone\". It works like English \"with/using\".",
+  "example": "我[用]筷子吃饭。",
+  "example_pinyin": "Wǒ yòng kuàizi chī fàn.",
+  "example_meaning_ru": "Я ем палочками.",
+  "example_meaning_en": "I eat with chopsticks.",
+  "watch_ru": "用 + предмет стоит перед глаголом, а не в конце, как в русском «ем палочками».",
+  "watch_en": "用 + tool goes before the verb, not at the end like English \"eat with chopsticks\"."
+ },
+ "gei": {
+  "what_ru": "给 + человек перед глаголом значит «кому» или «для кого» делают действие: 给妈妈打电话 — позвонить маме, 给你买 — купить тебе. Очень частое слово в разговоре.",
+  "what_en": "给 + person before the verb means doing something to or for someone: 给妈妈打电话 \"call Mom\", 给你买 \"buy (it) for you\". It's extremely common in everyday speech.",
+  "example": "我[给]妈妈打电话。",
+  "example_pinyin": "Wǒ gěi māma dǎ diànhuà.",
+  "example_meaning_ru": "Я звоню маме.",
+  "example_meaning_en": "I'm calling Mom.",
+  "watch_ru": "给 + кто стоит перед глаголом (给你打电话), но с 送, 借 он идёт после: 送给你.",
+  "watch_en": "给 + person goes before the verb (给你打电话), but with 送, 借 it comes after: 送给你."
+ },
+ "cong_dao": {
+  "what_ru": "从…到… значит «от … до …» — по времени (从九点到五点) или по месту (从家到学校). Удобно, когда говорят о расписании или дороге.",
+  "what_en": "从…到… means \"from … to …\" — for time (从九点到五点) or place (从家到学校). Handy for talking about schedules and getting around.",
+  "example": "我[从]九点[到]五点上班。",
+  "example_pinyin": "Wǒ cóng jiǔ diǎn dào wǔ diǎn shàngbān.",
+  "example_meaning_ru": "Я работаю с девяти до пяти.",
+  "example_meaning_en": "I work from nine to five.",
+  "watch_ru": "Вся часть 从…到… стоит перед глаголом, а не в конце фразы.",
+  "watch_en": "The whole 从…到… phrase goes before the verb, not at the end of the sentence."
+ },
+ "de_shihou": {
+  "what_ru": "…的时候 значит «когда …», …以后 — «после …», …以前 — «до/перед …». Эти слова ставят после действия или события, и такая часть идёт в начале фразы.",
+  "what_en": "…的时候 means \"when …\", …以后 \"after …\", …以前 \"before …\". These words come after the action or event, and that part goes at the start of the sentence.",
+  "example": "我吃饭[的时候]看电视。",
+  "example_pinyin": "Wǒ chī fàn de shíhou kàn diànshì.",
+  "example_meaning_ru": "Когда я ем, я смотрю телевизор.",
+  "example_meaning_en": "I watch TV while I eat.",
+  "watch_ru": "Порядок обратный русскому: «я ем 的时候» = «когда я ем», 吃饭以后 = «после еды».",
+  "watch_en": "The order is the reverse of English: \"I eat 的时候\" = \"when I eat\", 吃饭以后 = \"after eating\"."
+ },
+ "sequence": {
+  "what_ru": "先…然后… или 先…再… значит «сначала…, потом…». Так говорят о планах и порядке действий. 再 чаще в планах и просьбах, 然后 — в рассказе о том, что было или будет.",
+  "what_en": "先…然后… or 先…再… means \"first…, then…\". Use it for plans and step-by-step order. 再 is typical for plans and requests, 然后 for telling what happens next.",
+  "example": "我们[先]吃饭，[然后]去看电影。",
+  "example_pinyin": "Wǒmen xiān chī fàn, ránhòu qù kàn diànyǐng.",
+  "example_meaning_ru": "Сначала поедим, а потом пойдём в кино.",
+  "example_meaning_en": "Let's eat first, then go see a movie.",
+  "watch_ru": "先 и 再 стоят после того, кто делает, перед глаголом: 我先吃, а не 先我吃.",
+  "watch_en": "先 and 再 go after the subject, right before the verb: 我先吃, not 先我吃."
+ },
+ "zai_again": {
+  "what_ru": "再 перед глаголом значит «ещё раз» или «потом, позже» — о том, что будет: 再说一遍 — повтори, 明天再来 — приходи завтра. Очень частое слово в просьбах и прощаниях (再见).",
+  "what_en": "再 before a verb means \"again\" or \"later, then\" — about the future: 再说一遍 \"say it again\", 明天再来 \"come back tomorrow\". It's everywhere in requests and goodbyes (再见).",
+  "example": "请[再]说一遍。",
+  "example_pinyin": "Qǐng zài shuō yí biàn.",
+  "example_meaning_ru": "Повторите, пожалуйста, ещё раз.",
+  "example_meaning_en": "Please say it again.",
+  "watch_ru": "再 — «ещё раз» в будущем; если уже снова случилось, говорят 又: 他又来了.",
+  "watch_en": "再 is \"again\" for the future; for something that already happened again, use 又: 他又来了."
+ },
+ "hai": {
+  "what_ru": "还 ставится перед глаголом и значит «всё ещё» (действие продолжается) или «ещё, также» (что-то добавляется). В разговоре звучит постоянно: 他还在睡觉 — он всё ещё спит, 我还要一杯 — мне ещё одну.",
+  "what_en": "还 goes before the verb and means \"still\" (something is still going on) or \"also / in addition\" (adding one more thing). You hear it all the time: 他还在睡觉 \"he's still asleep\", 我还要一杯 \"I want one more\".",
+  "example": "他[还]在睡觉。",
+  "example_pinyin": "Tā hái zài shuìjiào",
+  "example_meaning_ru": "Он всё ещё спит.",
+  "example_meaning_en": "He's still sleeping.",
+  "watch_ru": "还 всегда стоит перед глаголом, а не в конце фразы; «тоже, как и другой человек» — это 也, а «ещё вдобавок» — 还.",
+  "watch_en": "还 always goes before the verb, never at the end; \"too, same as someone else\" is 也, while \"one more thing\" is 还."
+ },
+ "jiu_cai": {
+  "what_ru": "就 и 才 стоят перед глаголом и показывают, что вы думаете о времени. 就 = «уже, сразу, раньше, чем ожидали», 才 = «только, лишь тогда, позже, чем ожидали».",
+  "what_en": "就 and 才 go before the verb and show how you feel about the timing. 就 = \"already, right away, earlier than expected\"; 才 = \"only then, not until, later than expected\".",
+  "example": "他八点[就]来了，我十点[才]来。",
+  "example_pinyin": "Tā bā diǎn jiù lái le, wǒ shí diǎn cái lái",
+  "example_meaning_ru": "Он пришёл уже в восемь, а я — только в десять.",
+  "example_meaning_en": "He came as early as eight, but I didn't come until ten.",
+  "watch_ru": "После 就 в конце обычно есть 了, а после 才 — 了 не ставят.",
+  "watch_en": "就 usually comes with 了 at the end; 才 usually doesn't take 了."
+ },
+ "degree_de": {
+  "what_ru": "Глагол + 得 + оценка — так говорят, КАК кто-то что-то делает: хорошо, быстро, плохо. Очень частая фраза для похвалы: 你说得很好!",
+  "what_en": "Verb + 得 + description tells HOW someone does something: well, fast, badly. Very common for compliments: 你说得很好! \"You speak really well!\"",
+  "example": "她中文说[得]很好。",
+  "example_pinyin": "Tā Zhōngwén shuō de hěn hǎo",
+  "example_meaning_ru": "Она хорошо говорит по-китайски.",
+  "example_meaning_en": "She speaks Chinese very well.",
+  "watch_ru": "Дополнение нельзя ставить после 得: не 说得中文很好, а 中文说得很好 или 说中文说得很好; отрицание — 说得不好.",
+  "watch_en": "The object can't come after 得: not 说得中文很好 but 中文说得很好 (or 说中文说得很好); negative is 说得不好."
+ },
+ "duration": {
+  "what_ru": "Сколько длилось действие, говорят ПОСЛЕ глагола: глагол + (了) + время. 了 показывает, что это уже было.",
+  "what_en": "How long something lasted goes AFTER the verb: verb + (了) + length of time. 了 shows it already happened.",
+  "example": "我学[了两年]中文。",
+  "example_pinyin": "Wǒ xué le liǎng nián Zhōngwén",
+  "example_meaning_ru": "Я учил китайский два года.",
+  "example_meaning_en": "I studied Chinese for two years.",
+  "watch_ru": "Длительность — после глагола (学了两年), а не перед ним, как в русском; перед глаголом ставят только момент времени (昨天学).",
+  "watch_en": "Duration goes after the verb (学了两年), not before it; only a point in time (昨天, 八点) goes before the verb."
+ },
+ "kuai_le": {
+  "what_ru": "快…了 и 要…了 значат «скоро, вот-вот»: что-то сейчас случится. Часто слышно в поездах, перед едой, при прощании.",
+  "what_en": "快…了 and 要…了 mean \"about to, soon\": something is going to happen any moment. You hear it on trains, before meals, when saying goodbye.",
+  "example": "火车[快]到[了]。",
+  "example_pinyin": "Huǒchē kuài dào le",
+  "example_meaning_ru": "Поезд скоро прибудет.",
+  "example_meaning_en": "The train is almost here.",
+  "watch_ru": "Не забывайте 了 в конце; если назван конкретный срок, говорят 就要…了 (明天就要走了), а не 快…了.",
+  "watch_en": "Don't forget 了 at the end; with a specific time use 就要…了 (明天就要走了), not 快…了."
+ },
+ "bie": {
+  "what_ru": "别 (или 不要) перед глаголом — это просьба или запрет: «не делай». 别 звучит короче и разговорнее; с 了 в конце значит «хватит, перестань».",
+  "what_en": "别 (or 不要) before a verb tells someone \"don't\". 别 is shorter and more casual; with 了 at the end it means \"stop doing it\".",
+  "example": "[别]看手机了，吃饭吧。",
+  "example_pinyin": "Bié kàn shǒujī le, chīfàn ba",
+  "example_meaning_ru": "Хватит сидеть в телефоне, давай есть.",
+  "example_meaning_en": "Stop looking at your phone, let's eat.",
+  "watch_ru": "别 — только чтобы сказать другому «не делай»; чтобы сказать «я не делаю», нужно 不.",
+  "watch_en": "别 is only for telling someone not to do something; to say \"I don't\" use 不."
+ },
+ "zhe": {
+  "what_ru": "着 после глагола описывает состояние, которое длится: дверь открыта, человек сидит, одет во что-то. Это скорее «картинка», чем действие.",
+  "what_en": "着 after a verb describes a state that lasts: a door is open, someone is sitting, wearing something. It paints a picture rather than reporting an action.",
+  "example": "他穿[着]红衣服。",
+  "example_pinyin": "Tā chuān zhe hóng yīfu",
+  "example_meaning_ru": "Он в красной одежде.",
+  "example_meaning_en": "He's wearing red clothes.",
+  "watch_ru": "Для действия «прямо сейчас» обычно говорят 在 + глагол (我在吃饭), а 着 — для состояния (门开着).",
+  "watch_en": "For an action happening right now use 在 + verb (我在吃饭); 着 is for a lasting state (门开着)."
+ },
+ "yinwei_suoyi": {
+  "what_ru": "因为 = «потому что», 所以 = «поэтому». Сначала причина, потом результат. В живой речи одно из слов часто опускают.",
+  "what_en": "因为 = \"because\", 所以 = \"so\". The reason comes first, then the result. In casual speech one of the two is often dropped.",
+  "example": "[因为]下雨，[所以]我不去了。",
+  "example_pinyin": "Yīnwèi xià yǔ, suǒyǐ wǒ bú qù le",
+  "example_meaning_ru": "Идёт дождь, поэтому я не пойду.",
+  "example_meaning_en": "Because it's raining, I'm not going.",
+  "watch_ru": "В отличие от английского, использовать оба слова в одной фразе — нормально.",
+  "watch_en": "Unlike English, using both words in one sentence is perfectly normal."
+ },
+ "haishi_huozhe": {
+  "what_ru": "Оба значат «или», но 还是 — в вопросе, где нужно выбрать (чай или кофе?), а 或者 — в обычном утверждении (чай или кофе — всё равно).",
+  "what_en": "Both mean \"or\", but 还是 is for questions asking someone to choose (tea or coffee?), while 或者 is for statements (tea or coffee, either is fine).",
+  "example": "你喝茶[还是]喝咖啡？",
+  "example_pinyin": "Nǐ hē chá háishi hē kāfēi",
+  "example_meaning_ru": "Ты будешь чай или кофе?",
+  "example_meaning_en": "Do you want tea or coffee?",
+  "watch_ru": "Вопрос с 还是 — уже вопрос, 吗 в конце не нужен.",
+  "watch_en": "A 还是 question is already a question, so don't add 吗."
+ },
+ "zenme_how": {
+  "what_ru": "怎么 перед глаголом спрашивает «как?»: как пройти, как читается, как сделать. Очень нужная фраза в путешествиях и на улице.",
+  "what_en": "怎么 before a verb asks \"how?\": how to get there, how to read it, how to do it. Super useful when travelling or asking for help.",
+  "example": "去机场[怎么]走？",
+  "example_pinyin": "Qù jīchǎng zěnme zǒu",
+  "example_meaning_ru": "Как добраться до аэропорта?",
+  "example_meaning_en": "How do I get to the airport?",
+  "watch_ru": "С отрицанием или удивлением 怎么 значит «почему, как так»: 你怎么不吃？ — Ты почему не ешь?",
+  "watch_en": "With a negative or surprise, 怎么 means \"why / how come\": 你怎么不吃？ \"Why aren't you eating?\""
+ },
+ "yibian": {
+  "what_ru": "一边…一边… — делать два дела одновременно: есть и смотреть телевизор, идти и разговаривать. Перед каждым действием ставится 一边.",
+  "what_en": "一边…一边… means doing two things at the same time: eating while watching TV, walking while talking. Put 一边 before each action.",
+  "example": "他[一边]吃饭[一边]看电视。",
+  "example_pinyin": "Tā yìbiān chīfàn yìbiān kàn diànshì",
+  "example_meaning_ru": "Он ест и одновременно смотрит телевизор.",
+  "example_meaning_en": "He watches TV while eating.",
+  "watch_ru": "Подлежащее ставится один раз, перед первым 一边, и оба действия делает один человек.",
+  "watch_en": "The subject comes once, before the first 一边, and the same person does both actions."
+ },
+ "yijing_le": {
+  "what_ru": "已经 + глагол + 了 = «уже»: что-то уже случилось или уже стало так. 已经 перед глаголом, 了 обычно в конце.",
+  "what_en": "已经 + verb + 了 = \"already\": something has already happened or changed. 已经 goes before the verb, 了 usually at the end.",
+  "example": "他[已经]走[了]。",
+  "example_pinyin": "Tā yǐjīng zǒu le",
+  "example_meaning_ru": "Он уже ушёл.",
+  "example_meaning_en": "He's already left.",
+  "watch_ru": "Не теряйте 了 в конце; «ещё не» — это 还没 + глагол (他还没走), а не 已经不.",
+  "watch_en": "Don't drop the final 了; \"not yet\" is 还没 + verb (他还没走), not 已经不."
+ },
+ "yuelaiyue": {
+  "what_ru": "越来越 + прилагательное = «всё более и более»: что-то постепенно меняется. Часто в конце стоит 了.",
+  "what_en": "越来越 + adjective = \"more and more\": something is gradually changing. Often followed by 了 at the end.",
+  "example": "天气[越来越]冷了。",
+  "example_pinyin": "Tiānqì yuè lái yuè lěng le",
+  "example_meaning_ru": "Становится всё холоднее.",
+  "example_meaning_en": "It's getting colder and colder.",
+  "watch_ru": "После 越来越 не ставьте 很: не 越来越很冷, а 越来越冷.",
+  "watch_en": "Don't put 很 after 越来越: not 越来越很冷, just 越来越冷."
+ },
+ "bei": {
+  "what_ru": "被 показывает, что с предметом что-то сделали: «предмет + 被 + кто + действие». Обычно так говорят о неприятном: украли, съели, сломали.",
+  "what_en": "被 shows that something had something done to it: \"thing + 被 + who + action\". It's usually about something unpleasant: stolen, eaten, broken.",
+  "example": "我的苹果[被]弟弟吃了。",
+  "example_pinyin": "Wǒ de píngguǒ bèi dìdi chī le",
+  "example_meaning_ru": "Моё яблоко съел младший брат.",
+  "example_meaning_en": "My apple got eaten by my little brother.",
+  "watch_ru": "Голый глагол после 被 не ставят — нужен 了 или результат (吃了, 拿走了).",
+  "watch_en": "The verb after 被 can't stand alone — it needs 了 or a result (吃了, 拿走了)."
+ }
+}

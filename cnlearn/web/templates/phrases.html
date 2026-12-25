@@ -11,6 +11,7 @@
   <a class="card" href="/phrases/{{ s.id }}">
     <h3>{{ pick(s, "title") }}</h3>
     <p class="small">{{ s.n }} {{ T("фраз", "phrases") }}</p>
+    {% if s.note %}<p class="note-text muted small clamp">{{ s.note }}</p>{% endif %}
     <p class="muted small">{% if s.practiced_at %}{{ T("Пройден:", "Practised:") }} {{ s.practiced_at|date }} · ×{{ s.times_practiced }}{% else %}{{ T("Ещё не проходили", "Not practised yet") }}{% endif %}</p>
   </a>
   {% endfor %}
@@ -20,7 +21,7 @@
 <details class="card" {{ 'open' if not sets }}>
   <summary><b>{{ T("Добавить фразы", "Add phrases") }}</b></summary>
   <form method="post" action="/phrases/add" class="phrase-add" onsubmit="this.querySelector('button').disabled=true; this.querySelector('button').textContent='{{ T('Добавляю… (до минуты)', 'Adding… (up to a minute)') }}'">
-    <p class="muted small">{{ T("Вставьте таблицу или список: по фразе в строке — китайский, пиньинь, перевод (пиньинь и перевод можно не писать). Подойдёт таблица из Word/Google Docs, строка-заголовок «Китайский Пиньинь Перевод» пропускается. Пустая строка или заголовок отделяют группы.", "Paste a table or a list: one phrase per line — Chinese, pinyin, translation (pinyin and translation are optional). A table from Word/Google Docs works; a header row like \"Chinese Pinyin Translation\" is skipped. An empty line or a header separates groups.") }}</p>
+    <p class="muted small">{{ T("Вставьте таблицу или список: по фразе в строке — китайский, пиньинь, перевод и, если хотите, комментарий (пиньинь и перевод можно не писать). Подойдёт таблица из Word/Google Docs, строка-заголовок «Китайский Пиньинь Перевод» пропускается. Пустая строка или заголовок отделяют группы.", "Paste a table or a list: one phrase per line — Chinese, pinyin, translation and, if you like, a comment (pinyin and translation are optional). A table from Word/Google Docs works; a header row like \"Chinese Pinyin Translation\" is skipped. An empty line or a header separates groups.") }}</p>
     <textarea name="text" rows="8" required placeholder="我很渴    Wǒ hěn kě    {{ T('Я хочу пить', 'I am thirsty') }}&#10;我要喝水    Wǒ yào hē shuǐ    {{ T('Я хочу выпить воды', 'I want to drink water') }}"></textarea>
     <div class="btn-row">
       <label class="small">{{ T("Куда:", "Where:") }}

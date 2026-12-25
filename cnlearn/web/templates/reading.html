@@ -1,0 +1,125 @@
+{% extends "base.html" %}
+{% block content %}
+<p class="crumbs small"><a href="/extra">{{ T("Доп. занятия", "Extras") }}</a> ›</p>
+<h1>{{ T("Чтение", "Reading") }}</h1>
+<p class="muted">{{ T("Здесь только то, что вы уже понимаете на слух. Прочитайте вслух, вспомните смысл и проверьте себя по звуку.", "Only what you already understand by ear. Read it out loud, recall the meaning, then check yourself by the sound.") }}</p>
+
+{% if s.cards %}
+<div class="card practice" id="rd">
+  <div class="pr-card">
+    <div class="pr-count muted small" id="rd-count"></div>
+    <div class="pr-prompt zh" id="rd-prompt" lang="zh-CN"></div>
+    <div class="pr-answer" id="rd-answer" hidden>
+      <div class="pinyin" id="rd-pinyin"></div>
+      <div id="rd-meaning"></div>
+      <button class="btn small" id="rd-play">▶ {{ T("Ещё раз", "Again") }}</button>
+      <div class="rd-ex" id="rd-ex">
+        <button class="gm-play" id="rd-explay" aria-label="{{ T('Прослушать фразу', 'Play the phrase') }}">▶</button>
+        <span class="zh" id="rd-exh" lang="zh-CN"></span>
+        <div class="muted small" id="rd-exm"></div>
+      </div>
+    </div>
+  </div>
+  <div class="btn-row rd-btns">
+    <button class="btn primary big" id="rd-show">{{ T("Показать", "Show") }}</button>
+    <button class="btn big" id="rd-no" hidden>{{ T("Не узнал", "Not yet") }}</button>
+    <button class="btn big" id="rd-yes" hidden>{{ T("Узнал", "Got it") }}</button>
+    <a class="btn primary big" id="rd-more" href="/reading" hidden>{{ T("Ещё карточки", "More cards") }}</a>
+    <a class="btn big" id="rd-end" href="/extra" hidden>{{ T("Хватит на сегодня", "Enough for today") }}</a>
+  </div>
+  <p class="small err" id="rd-err" hidden>{{ T("Ответ не сохранился. Проверьте связь и нажмите ещё раз.", "The answer was not saved. Check the connection and press again.") }}</p>
+</div>
+{% elif s.n_known %}
+<div class="card"><p>{{ T("На сегодня всё прочитано.", "Everything is read for today.") }}{% if s.next_due %} {{ T("Следующие карточки:", "Next cards:") }} {{ s.next_due|date }}.{% endif %}</p>
+  <p class="muted small">{{ T("Новые слова появятся, когда вы отметите понятными новые фразы в модулях.", "New words appear when you mark new phrases as understood in the modules.") }}</p></div>
+{% else %}
+<div class="card"><p>{{ T("Пока пусто: слова появятся, когда вы отметите понятными первые фразы в модуле.", "Empty for now: words appear when you mark the first phrases as understood in a module.") }}</p></div>
+{% endif %}
+
+{% if rp.heard %}
+<div class="card">
+  <div class="prog-head"><b>{{ T("Узнаю в тексте", "Recognise in writing") }}</b><span><b class="prog-n">{{ rp.read }}</b> / {{ rp.heard }} {{ T("слов", "words") }}</span></div>
+  <div class="bar duo"><span style="width: {{ (100 * rp.read / rp.heard)|round(1) }}%"></span><span class="part" style="width: {{ (100 * rp.read_started / rp.heard)|round(1) }}%"></span></div>
+  <p class="muted small">{{ T("Слово засчитывается, когда вы узнали его в разные дни минимум дважды.", "A word counts once you have recognised it on at least two different days.") }}{% if rp.read_started %} {{ T("Светлым — начатые:", "Light part — started:") }} {{ rp.read_started }}.{% endif %}</p>
+</div>
+{% endif %}
+
+{% if s.cards %}
+<script>
+(() => {
+  const LANG = document.documentElement.lang, GUEST = {{ guest|tojson }};
+  const T = (ru, en) => (LANG === 'ru' ? ru : LANG === 'zh' ? ((window.ZH || {})[en] || en) : en);
+  const queue = {{ s.cards|tojson }}, total = queue.length;
+  const $ = id => document.getElementById(id);
+  const mean = x => (LANG === 'ru' ? x.ru || x.en : x.en || x.ru) || '';
+  const snd = new Audio();
+  let i = 0, shown = false, shownAt = 0, busy = false, good = 0;
+  const say = url => { if (url) { snd.src = url; snd.play().catch(() => {}); } };
+
+  function render() {
+    shown = false;
+    const x = queue[i], end = !x;
+    $('rd-answer').hidden = true;
+    $('rd-show').hidden = end; $('rd-yes').hidden = $('rd-no').hidden = true;
+    $('rd-more').hidden = $('rd-end').hidden = !end;
+    $('rd-prompt').classList.toggle('zh', !end);
+    $('rd-prompt').classList.remove('rd-row');
+    if (end) {
+      $('rd-count').textContent = '';
+      $('rd-prompt').textContent = T('Готово! Узнали сразу:', 'Done! Recognised right away:') + ` ${good} / ${total}`;
+      return;
+    }
+    $('rd-count').textContent = (x.again ? T('ещё раз', 'once more') : `${i + 1} / ${total}`) + (x.row ? ' · ' + T('прочитайте выделенное', 'read the highlighted one') : '');
+    const p = $('rd-prompt');
+    p.classList.toggle('rd-row', !!x.row);
+    if (x.row) p.replaceChildren(...x.row.map((h, k) => { const s = document.createElement(k === x.at ? 'mark' : 'span'); s.textContent = h; return s; }));
+    else p.textContent = x.hanzi;
+  }
+  function show() {
+    const x = queue[i];
+    shown = true; shownAt = performance.now();
+    $('rd-pinyin').textContent = x.pinyin;
+    $('rd-meaning').textContent = mean(x);
+    $('rd-play').hidden = !x.audio;
+    $('rd-ex').hidden = !x.ex;
+    if (x.ex) { $('rd-exh').textContent = x.ex.hanzi; $('rd-exm').textContent = mean(x.ex); $('rd-explay').hidden = !x.ex.audio; }
+    $('rd-answer').hidden = false;
+    $('rd-show').hidden = true; $('rd-yes').hidden = $('rd-no').hidden = false;
+    say(x.audio || (x.ex && x.ex.audio));
+  }
+  async function answer(ok) {
+    // the answer buttons appear where "Show" was: a double tap must not count as an answer
+    if (busy || !shown || performance.now() - shownAt < 600) return;
+    busy = true;
+    const x = queue[i];
+    let saved = GUEST;
+    if (!GUEST) {
+      const fd = new FormData();
+      fd.append('kind', x.kind); fd.append('item_id', x.id); fd.append('ok', ok ? 1 : 0);
+      try { saved = (await fetch('/api/reading', {method: 'POST', body: fd})).ok; } catch { saved = false; }
+    }
+    busy = false;
+    $('rd-err').hidden = saved;
+    if (!saved) return;
+    if (ok && !x.again) good++;
+    if (!ok && !x.again) queue.push({...x, again: true});   // a missed card comes back once at the end
+    snd.pause();
+    i++; render();
+  }
+  $('rd-show').addEventListener('click', show);
+  $('rd-yes').addEventListener('click', () => answer(true));
+  $('rd-no').addEventListener('click', () => answer(false));
+  $('rd-play').addEventListener('click', () => say(queue[i].audio));
+  $('rd-explay').addEventListener('click', () => say(queue[i].ex.audio));
+  document.addEventListener('keydown', e => {   // space = show / replay, 1 = not yet, 2 = got it
+    if (!queue[i] || e.repeat) return;
+    if (e.key === ' ') {
+      e.preventDefault(); e.stopImmediatePropagation();
+      if (!shown) show(); else say(queue[i].audio || (queue[i].ex && queue[i].ex.audio));
+    } else if (shown && (e.key === '1' || e.key === '2')) answer(e.key === '2');
+  });
+  render();
+})();
+</script>
+{% endif %}
+{% endblock %}

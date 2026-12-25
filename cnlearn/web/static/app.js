@@ -1,7 +1,7 @@
 // Chinese Learning dashboard: audio playback, shadowing loops, self-recording, step timers.
 (() => {
-  const EN = document.documentElement.lang === 'en';
-  const T = (ru, en) => (EN ? en : ru);
+  const LANG = document.documentElement.lang, EN = LANG !== 'ru';
+  const T = (ru, en) => (LANG === 'ru' ? ru : LANG === 'zh' ? ((window.ZH || {})[en] || en) : en);
   const player = new Audio();
   player.preservesPitch = true;
   let current = null;      // button currently playing

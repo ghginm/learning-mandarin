@@ -2,18 +2,26 @@
 {% block content %}
 <h1>{{ T("Прогресс", "Progress") }}</h1>
 
-<section class="grid3">
-  <div class="card"><h3>{{ T("Всего занятий", "Total study time") }}</h3><p class="stat"><b>{{ total_minutes|minutes }}</b></p>
-    <p class="muted small">{{ T("На этой неделе:", "This week:") }} {{ week.minutes|minutes }} {{ T("из", "of") }} {{ week.target|minutes }}{% if week.over %} · <span class="gold-text">+{{ week.over|minutes }} {{ T("сверх цели", "over the goal") }}</span>{% endif %}</p>
-    {% if week.streak >= 2 %}<p class="small gold-text">{{ T("Цель выполнена недель подряд:", "Goal met weeks in a row:") }} {{ week.streak }}</p>{% endif %}</div>
-  <div class="card"><h3>{{ T("Выражения", "Expressions") }}</h3>
-    <p class="stat"><b>{{ vc.get('familiar', 0) }}</b> {{ T("уверенно", "confident") }} · <b>{{ vc.get('learning', 0) }}</b> {{ T("учу", "learning") }} · <b>{{ vc.get('introduced', 0) }}</b> {{ T("знакомо", "introduced") }}</p>
-    <p class="muted small">{{ T("Подготовлено, но ещё не изучалось:", "Prepared but not studied yet:") }} {{ vc.get('new', 0) }}. {{ T("Статус берётся из Anki: «уверенно» — интервал ≥ 21 дня.", "Status comes from Anki: \"confident\" means an interval of ≥ 21 days.") }}</p></div>
-  <div class="card"><h3>{{ T("Слова", "Words") }}</h3><p class="stat"><b>{{ vc.words_known_from_notes }}</b> {{ T("из ваших заметок", "from your notes") }}</p>
-    <p class="muted small">{{ T("Со словарными значениями:", "With dictionary meanings:") }} {{ vc.words_with_meaning }}. {{ T("Используются при отборе нового материала.", "Used when selecting new material.") }}</p></div>
+<section class="card prog">
+  <div class="prog-row">
+    <div class="prog-head"><b>{{ T("Понимаю на слух", "Understand by ear") }}</b><span><b class="prog-n">≈ {{ rp.heard }}</b> / {{ rp.heard_goal }} {{ T("слов", "words") }}</span></div>
+    <div class="bar"><span style="width: {{ (100 * rp.heard / rp.heard_goal)|round(1) }}%"></span></div>
+    <p class="muted small">{{ T("Слова из фраз, которые вы отметили понятными или повторяете в Anki. Когда цель достигнута, она отодвигается дальше.", "Words from phrases you marked as understood or review in Anki. Once the goal is reached, it moves further.") }}</p>
+  </div>
+  <div class="prog-row">
+    <div class="prog-head"><b>{{ T("Узнаю в тексте", "Recognise in writing") }}</b><span><b class="prog-n">{{ rp.read }}</b> / {{ rp.heard }} {{ T("слов", "words") }}</span></div>
+    <div class="bar duo"><span style="width: {{ (100 * rp.read / (rp.heard or 1))|round(1) }}%"></span><span class="part" style="width: {{ (100 * rp.read_started / (rp.heard or 1))|round(1) }}%"></span></div>
+    <p class="muted small">{% if rp.read_started %}{{ T("Светлым — начатые:", "Light part — started:") }} {{ rp.read_started }}. {% endif %}{{ T("Засчитывается, когда вы узнали слово в разные дни минимум дважды. Из тех слов, что уже знакомы на слух.", "Counts once you have recognised a word on at least two different days. Out of the words you already know by ear.") }} <a href="/reading">{{ T("Почитать →", "Read →") }}</a></p>
+  </div>
+  <div class="prog-row">
+    <div class="prog-head"><b>{{ T("Закреплено надолго", "Firmly learned") }}</b><span><b class="prog-n">{{ rp.solid }}</b> / {{ rp.phrases }} {{ T("фраз", "phrases") }}</span></div>
+    <div class="bar"><span style="width: {{ [100 * rp.solid / (rp.phrases or 1), 100]|min|round(1) }}%"></span></div>
+    <p class="muted small">{{ T("Фразы, которые Anki показывает раз в 3 недели или реже. Первые появятся через несколько недель повторений.", "Phrases Anki shows once in 3 weeks or less often. The first ones appear after a few weeks of reviews.") }}</p>
+  </div>
 </section>
 
 <section class="card">
+  <p class="small muted">{{ T("Всего занятий:", "Total study time:") }} <b>{{ total_minutes|minutes }}</b> · {{ T("на этой неделе:", "this week:") }} <b>{{ week.minutes|minutes }}</b> {{ T("из", "of") }} {{ week.target|minutes }}{% if week.over %} · <span class="gold-text">+{{ week.over|minutes }} {{ T("сверх цели", "over the goal") }}</span>{% endif %}{% if week.streak >= 2 %} · <span class="gold-text">{{ T("Цель выполнена недель подряд:", "Goal met weeks in a row:") }} {{ week.streak }}</span>{% endif %}</p>
   <h3>{{ T("Минуты по неделям", "Minutes per week") }} <span class="muted small">· {{ T("пунктир — цель", "dashed line — goal") }} {{ week.target|minutes }}{{ T(", золотым — сверх цели", ", gold — over the goal") }}</span></h3>
   <div class="bars">
     {% for h in hist %}
@@ -21,11 +29,6 @@
     {% endfor %}
   </div>
 </section>
-
-<a class="card gm-link" href="/grammar">
-  <h3>{{ T("Карта грамматики →", "Grammar map →") }}</h3>
-  <p class="muted small">{{ T("Какие конструкции уже встречались в ваших фразах и сколько раз — с примерами и аудио.", "Which constructions have appeared in your phrases and how often — with examples and audio.") }}</p>
-</a>
 
 <h2>{{ T("Модули", "Modules") }}</h2>
 <table class="tbl">
@@ -50,16 +53,4 @@
 </table>
 {% else %}<p class="muted">{{ T("Пока не было сессий.", "No sessions yet.") }}</p>{% endif %}
 
-<h2>{{ T("Изучаемая лексика", "Vocabulary") }}</h2>
-<details class="card">
-  <summary>{{ T("Все выражения", "All expressions") }} ({{ exprs|length }})</summary>
-  <table class="tbl">
-    <tr><th>{{ T("Выражение", "Expression") }}</th><th>{{ T("Пиньинь", "Pinyin") }}</th><th>{{ T("Перевод", "Translation") }}</th><th>{{ T("Модуль", "Module") }}</th><th>{{ T("Статус", "Status") }}</th><th>Anki</th></tr>
-    {% for e in exprs %}
-    <tr><td class="hz-cell">{{ e.hanzi }}</td><td class="small">{{ e.pinyin }}</td><td class="small">{{ pick(e, "meaning") }}</td>
-      <td class="small">{{ T(e.mtitle or '', e.mtitle_en or e.mtitle or '') }}</td><td><span class="chip soft small st-{{ e.status }}">{{ STATUS[e.status] }}</span></td>
-      <td class="small muted">{% if e.anki_reps %}{{ e.anki_reps }} {{ T("повт.", "reps") }} · {{ e.anki_interval }} {{ T("дн.", "d") }}{% endif %}</td></tr>
-    {% endfor %}
-  </table>
-</details>
 {% endblock %}

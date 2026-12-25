@@ -1,9 +1,12 @@
 """The learner's own phrases: things they found useful outside the modules, grouped into blocks for practice.
 
-Paste a table (hanzi / pinyin / translation, tab- or space-separated, header lines are skipped) → Claude fills
+Paste a table (hanzi / pinyin / translation [/ comment], tab- or space-separated, header lines are skipped) → Claude fills
 missing pinyin/translations and sorts the phrases into logical blocks (existing ones or new). Without the LLM (the
 hosted copy) the phrases go to the chosen block (or "Misc") with automatic pinyin and are marked `pending`;
 `regroup_pending` (run by `cn remote sync` on the PC) sorts them later.
+
+Phrases and blocks carry the learner's own comments (`note`: a construction, a usage tip), shown on the block
+page and after the answer in the practice run. A comment pasted after the translation is split off by Claude.
 
 Text only: there is no native audio for these phrases, and no synthetic Chinese voice is used (audio-first rule).
 """
@@ -15,6 +18,7 @@ from . import config, db, textutil
 
 HAN = re.compile(r"[㐀-鿿]")
 CYR = re.compile(r"[А-Яа-яЁё]")
+SENT_END = re.compile(r"[.!?。！？](?=\s)")
 LAT = re.compile(r"[A-Za-zāáǎàēéěèīíǐìōóǒòūúǔùǖǘǚǜü]")
 
 SCHEMA = {"type": "object", "properties": {
@@ -23,8 +27,8 @@ SCHEMA = {"type": "object", "properties": {
         "required": ["key", "title_ru", "title_en"]}},
     "items": {"type": "array", "items": {"type": "object", "properties": {
         "i": {"type": "integer"}, "pinyin": {"type": "string"}, "meaning_ru": {"type": "string"},
-        "meaning_en": {"type": "string"}, "set": {"type": "string"}},
-        "required": ["i", "pinyin", "meaning_ru", "meaning_en", "set"]}}},
+        "meaning_en": {"type": "string"}, "note": {"type": "string"}, "set": {"type": "string"}},
+        "required": ["i", "pinyin", "meaning_ru", "meaning_en", "note", "set"]}}},
     "required": ["new_sets", "items"]}
 
 PROMPT = """A beginner learner of spoken Mandarin (native {native}) collects useful phrases outside the course.
@@ -35,6 +39,9 @@ For each phrase (by index i):
   pinyin, keep it unless it is wrong (fix tones/polyphones).
 - meaning_ru, meaning_en: short natural translations. If the learner gave a translation, keep its meaning (fix only
   obvious mistakes) and translate it into the other language.
+- note: if the learner's translation also carries a comment (a grammar explanation, a usage tip — e.g. "Это я
+  приготовил. Конструкция 是……的 здесь подчёркивает…"), move that comment here verbatim and keep only the translation
+  itself in meaning_ru/meaning_en. Otherwise "". Never write comments of your own.
 - set: the logical block for practising it together — an existing block as "id:<id>" if it fits well, otherwise
   "new:<key>" with the block described in new_sets. Group by situation/meaning, so that one block is a natural
   mini-lesson of 3–12 related phrases (e.g. "Thirst and drinking", "Saying who made something"). Phrases the
@@ -53,7 +60,7 @@ def parse(text: str) -> list[dict]:
     """Rows of a pasted table → [{hanzi, pinyin, meaning, group}]. Header/empty lines start a new group."""
     out, group, gap = [], 0, True
     for line in (text or "").splitlines():
-        cells = [c.strip() for c in re.split(r"\t+|\s{2,}|\s+[|—–]\s+|\s+-\s+", line.strip()) if c.strip()]
+        cells = [c.strip() for c in re.split(r"\t+|\s{2,}|\s+[|—–]\s+|\s+-\s+", line.strip()) if c.strip() not in ("", "-", "—", "–")]
         han = [c for c in cells if HAN.search(c)]
         if not han:
             gap = True  # header ("Китайский Пиньинь Перевод") or blank line
@@ -64,8 +71,14 @@ def parse(text: str) -> list[dict]:
         hanzi = han[0]
         rest = [c for c in cells if c is not hanzi]
         pinyin = next((c for c in rest if LAT.search(c) and not CYR.search(c)), "")
-        meaning = " ".join(c for c in rest if c is not pinyin)
-        out.append({"hanzi": hanzi, "pinyin": pinyin, "meaning": meaning, "group": group})
+        other = [c for c in rest if c is not pinyin]
+        meaning = other[0] if other else ""
+        note = " ".join(other[1:])  # a 4th column = the learner's comment
+        m = SENT_END.search(meaning)
+        if m and HAN.search(meaning[m.end():]) and not HAN.search(meaning[:m.end()]):
+            # "Это я приготовил. Конструкция 是……的 …": a comment glued to the translation
+            meaning, note = meaning[:m.end()].strip(), " ".join(x for x in (meaning[m.end():].strip(), note) if x)
+        out.append({"hanzi": hanzi, "pinyin": pinyin, "meaning": meaning, "note": note, "group": group})
     return out
 
 
@@ -87,9 +100,10 @@ def _new_set(con, title_ru: str, title_en: str = "") -> int:
 
 def _insert(con, set_id: int, it: dict, pending: bool = False) -> None:
     pos = (db.row(con, "SELECT MAX(position) m FROM my_phrases WHERE set_id=?", (set_id,)) or {}).get("m") or 0
-    con.execute("INSERT INTO my_phrases(set_id, hanzi, pinyin, meaning_ru, meaning_en, position, created_at, pending) "
-                "VALUES(?,?,?,?,?,?,?,?)", (set_id, it["hanzi"], it.get("pinyin") or "", it.get("meaning_ru") or "",
-                                            it.get("meaning_en") or "", pos + 1, db.now(), int(pending)))
+    con.execute("INSERT INTO my_phrases(set_id, hanzi, pinyin, meaning_ru, meaning_en, note, position, created_at, "
+                "pending) VALUES(?,?,?,?,?,?,?,?,?)",
+                (set_id, it["hanzi"], it.get("pinyin") or "", it.get("meaning_ru") or "", it.get("meaning_en") or "",
+                 it.get("note") or "", pos + 1, db.now(), int(pending)))
 
 
 def add(con, text: str, target: str = "auto", new_title: str = "") -> dict:
@@ -149,12 +163,17 @@ def add(con, text: str, target: str = "auto", new_title: str = "") -> dict:
             fallback = fallback or _new_set(con, "Разное", "Misc")
             sid = fallback
         cyr = bool(CYR.search(it["meaning"]))
+        own, note = it["meaning"], it.get("note") or ""
+        if (r.get("note") or "").strip():  # Claude split a comment off the learner's translation
+            own = r.get("meaning_ru" if cyr else "meaning_en") or own
+            note = " ".join(x for x in (r["note"].strip(), note) if x)
         _insert(con, sid, {
             "hanzi": it["hanzi"],
             "pinyin": r.get("pinyin") or it["pinyin"] or textutil.pinyin(it["hanzi"]),
             # the learner's own translation is kept verbatim; Claude only fills the other language
-            "meaning_ru": (it["meaning"] if cyr and it["meaning"] else r.get("meaning_ru") or ""),
-            "meaning_en": (it["meaning"] if not cyr and it["meaning"] else r.get("meaning_en") or "")},
+            "meaning_ru": (own if cyr and own else r.get("meaning_ru") or ""),
+            "meaning_en": (own if not cyr and own else r.get("meaning_en") or ""),
+            "note": note},
             pending=llm is None and target == "auto")
         res["added"] += 1
         if sid not in res["sets"]:
@@ -168,7 +187,7 @@ def add(con, text: str, target: str = "auto", new_title: str = "") -> dict:
 
 
 def update(con, phrase_id: int, **fields) -> None:
-    allowed = {k: v for k, v in fields.items() if k in ("hanzi", "pinyin", "meaning_ru", "meaning_en", "set_id")}
+    allowed = {k: v for k, v in fields.items() if k in ("hanzi", "pinyin", "meaning_ru", "meaning_en", "note", "set_id")}
     if allowed:
         con.execute(f"UPDATE my_phrases SET {', '.join(k + '=?' for k in allowed)} WHERE id=?",
                     (*allowed.values(), phrase_id))
@@ -183,6 +202,11 @@ def delete(con, phrase_id: int) -> None:
 def rename_set(con, set_id: int, title_ru: str, title_en: str = "") -> None:
     con.execute("UPDATE phrase_sets SET title_ru=?, title_en=? WHERE id=?",
                 (title_ru.strip(), (title_en or title_ru).strip(), set_id))
+    con.commit()
+
+
+def set_note(con, set_id: int, note: str) -> None:
+    con.execute("UPDATE phrase_sets SET note=? WHERE id=?", ((note or "").strip(), set_id))
     con.commit()
 
 
@@ -203,7 +227,8 @@ def regroup_pending(con, log=print) -> int:
     rows = db.rows(con, "SELECT * FROM my_phrases WHERE pending = 1 ORDER BY id")
     if not rows or not config.get("llm", "enabled"):
         return 0
-    text = "\n".join("\t".join([r["hanzi"], r["pinyin"] or "", r["meaning_ru"] or r["meaning_en"] or ""]) for r in rows)
+    text = "\n".join("\t".join([r["hanzi"], r["pinyin"] or "-", r["meaning_ru"] or r["meaning_en"] or "-"]
+                               + ([r["note"]] if r["note"] else [])) for r in rows)
     old_sets = {r["set_id"] for r in rows}
     con.execute(f"DELETE FROM my_phrases WHERE id IN ({','.join(str(r['id']) for r in rows)})")
     res = add(con, text, "auto")

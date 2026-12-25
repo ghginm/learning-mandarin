@@ -16,15 +16,21 @@ organisation.
      re-selection while it was still waiting suspended (module not started, 0 reviews, untouched by the user).
      Updating fields (`updateNoteFields`) doesn't reset intervals — it is the only allowed way to edit.
    - `expressions.uid` is computed once at creation and never recomputed (even if the text is corrected).
-   - Don't edit the tables `attempts`, `attempt_steps`, `clip_checks`, `conversations` by hand.
+     Correcting the characters: update `hanzi` + `hanzi_norm` of the row first, then `selection.json`, then `cn build`
+     — otherwise the build doesn't recognise the phrase and creates a second card.
+   - Don't edit the tables `attempts`, `attempt_steps`, `clip_checks`, `conversations`, `reading_checks` by hand.
    - The DB schema only grows (`db.COLUMNS`); columns/tables are never removed.
    - Before risky operations: `cn backup --tag <why>` (the pipeline backs up by itself).
 4. **Idempotency.** Any command can be re-run: no duplicates appear (expression = normalised characters; Anki
    note = UID field).
 5. **Recommendations, not restrictions.** The user can take any module in any mode.
 6. Minimal infrastructure: Python + SQLite + a local web server. Don't add services without need.
-7. **Bilingual UI (EN / RU).** Switch in the header, choice stored in the `lang` cookie; default from
-   `[ui] language` in config. Any new UI text is written in both languages at once: in templates
+7. **Bilingual UI (EN / RU; + ZH for visitors).** Switch in the header, choice stored in the `lang` cookie; without it the
+   browser's language decides (Russian → RU, Chinese → ZH, anything else → EN), and `[ui] language` in config only
+   when the browser sends none. **ZH** is a third, visitors' interface language: `tr`/`T` look the English text up in
+   `cnlearn/i18n_zh.json`; after adding or changing UI strings run `cn i18n-zh` (translates only new strings with
+   Claude; missing ones show in English). Content follows English in ZH mode. Strings with variables:
+   `tr("… {n}", "… {n}").format(n=…)`, not f-strings. Any new UI text is written in both languages at once: in templates
    `{{ T("по-русски", "in English") }}`, in Python `i18n.tr(...)`, label sets as `i18n.LDict(ru={...}, en={...})`,
    in JS `T('…', '…')`. Module content stores field pairs `*_ru` / `*_en` (`summary`, `note`,
    `patterns.meaning`/`pattern_en`, `conversation.goal/topic`); pick the field with `pick(obj, "summary")`.
@@ -75,6 +81,7 @@ All commands: `cn <command>` (`cn.cmd` in the project root; `cn.exe` in the venv
 | Add English texts to modules (EN mode) | `cn translate [video_id] [--force]` |
 | Add second-wave phrases to built modules | `cn extras [video_id] [--force]` (part of `cn prepare` for new ones) |
 | Tag expressions with grammar constructions | `cn grammar [--force]` (runs after `cn prepare` too) |
+| Prepare words for reading practice and word counters | `cn words [--force]` (runs after `cn prepare` too) |
 | Read the author's vocabulary slides + key-word coverage | `cn slides [video_id] [--force]` (part of `cn prepare`) |
 | Hosted copy: sync / code update / one-time setup | `cn remote sync [--prepare N] [--prefer remote\|local]` / `cn remote deploy` / `cn remote setup` |
 
@@ -116,7 +123,9 @@ page).
 6. **Boundary check** (`asr.refine_items`): every clip is recognised again and compared by syllables (toneless);
    a cut syllable widens the boundary, a neighbour's syllable that crept in narrows it. Similarity < 0.5 →
    re-check with ±1.5 s of context (guards against Whisper hallucinations on short clips); if still not heard,
-   the clip is dropped (if ≥ N−3 remain). If Claude returned `trim_to`, the clip is first trimmed to that part
+   the clip is dropped (if ≥ N−3 remain). A stray sound (≤ 0.75 s) followed by a pause at the start is cut off
+   (`drop_stray_head`; recognition alone doesn't notice it and may guess a missing first word, so a deeper cut must
+   lose the first syllable). If Claude returned `trim_to`, the clip is first trimmed to that part
    by word timings. Finally `media.snap_to_speech` aligns the ends to the loudness envelope.
 7. **Build** (`build.py`): expressions (deduplicated by characters), mp3 clips (loudnorm, fade, 0.3 s silent
    tail), jpg frames, words, module.
@@ -182,20 +191,37 @@ Unsuitable videos: status `skipped` (button in the library). Record the decision
   (a beginner can't follow free Chinese); 2 — simple Chinese on known material, each sentence translated until
   the learner copes; 3 — free conversation in Chinese with hints.
 
-- **Extras** (page `/extra`, one header tab): hub for the optional activities below plus conversation practice
-  (which is also offered inside a module's Speak step and on the home page when due).
+- **Extras** (page `/extra`, one header tab): hub for everything optional, in three groups: Practice (conversation,
+  which is also offered inside a module's Speak step and on the home page when due; reading; my phrases), In the
+  background (listening), Reference (my vocabulary, grammar map). Practice gets cards, the rest compact rows.
+- **Reading** (`reading.py`, page `/reading`; table `reading_checks`): recognise in writing what is already known by
+  ear. Only expressions marked "understood" (latest check) or reviewed in Anki, and the words inside them; no pinyin
+  until the answer, the answer is the original clip. ~10 cards per sitting: up to 7 words, then phrases whose words
+  were already shown. About 30 % of the word cards show the word highlighted in a row with 1–2 other known words
+  (`ROW_SHARE`; look-alikes sharing a character first). `reading_checks` is a log of answers (don't edit by hand); boxes and due dates are derived from
+  it. Recognised = on two different days. Not in Anki, not in the weekly minutes, no reminders, no handwriting.
+  Words need `words.unit` (1 = real word, 0 = segmentation chunk like 我会) and `card_*` (pinyin/meaning in context),
+  filled by `cn words` (runs after `cn prepare`).
+- **My vocabulary** (page `/vocab`): all met expressions with search and audio; not yet studied ones behind a switch.
+- **Progress** (page `/progress`) shows only what the learner can do and did: words understood by ear (next goal from
+  `reading.STEPS`), words recognised in writing (out of those), phrases firmly learned (Anki interval ≥ 21 days);
+  then minutes, modules, conversations. Study material and reference pages belong to Extras.
 - **My phrases** (`myphrases.py`, pages `/phrases`, `/phrases/<block>`; tables `phrase_sets`, `my_phrases`): phrases
   the learner found outside the modules. A pasted table (hanzi / pinyin / translation, header rows skipped) is sorted
   by `claude -p` into logical blocks (existing or new, 3–12 related phrases each); the learner's own translation is
-  kept verbatim, Claude fills the other language and fixes pinyin. A block page has a flashcard run (translation →
+  kept verbatim, Claude fills the other language and fixes pinyin. Phrases and blocks carry the learner's own comments (`note`: constructions, tips; a 4th column or a comment glued after the translation is split off), shown on the block page and after the answer in practice. A block page has a flashcard run (translation →
   say it in Chinese, or Chinese → meaning; shuffled) that records `practiced_at`. Text only: no native audio exists
   for these phrases and no synthetic Chinese is used. Not part of the module workflow or the weekly minutes.
-- **Grammar map** (`grammar.py`, page `/grammar`, linked from Progress and Extras): a fixed catalogue of ~55 A1–A2
+- **Grammar map** (`grammar.py`, page `/grammar`, linked from Extras): a fixed catalogue of ~55 A1–A2
   (+ a few B1) constructions following the Chinese Grammar Wiki; `expressions.grammar` holds the catalogue ids
   each expression demonstrates (tagged by `claude -p`). Shows how many examples of each construction the learner
   has met (module started) and how many wait in prepared modules. Not a grammar course: while the learner is a
-  beginner it only collects evidence; later grammar is studied on these familiar examples. When adding a
-  construction to `CATALOGUE`, re-tag with `cn grammar --force` (tags are not history, re-tagging is safe).
+  beginner it only collects evidence; later grammar is studied on these familiar examples. The page groups the
+  constructions into thematic `BLOCKS`; each card has a short explanation, a model example and a pitfall
+  (`cnlearn/grammar_notes.json`, written by `cn grammar --notes`) and the learner's phrases with the construction's
+  words highlighted (`expressions.grammar_marks`, returned by the tagger). When adding a construction to `CATALOGUE`,
+  put it into a block, run `cn grammar --notes`, re-tag with `cn grammar --force` (tags are not history, re-tagging
+  is safe; on the hosted setup do it between two `cn remote sync` runs).
 - **Background listening** (`listen.py`, page `/listen`): optional extra, not part of the workflow and not
   recorded anywhere. One looping MP3 per finished module (the learner picks the track, listed in study order;
   a long all-in-one track was rejected): original clip → 2 s pause → English translation (offline Windows SAPI
@@ -224,7 +250,10 @@ modules on the PC, always finish with `cn remote sync`; after code changes, `cn 
 syncs AnkiWeb, without a maintenance window. The server's DB runs in WAL mode (its disk is slow: ~0.2 s per fsync);
 `push_db` therefore writes through the SQLite backup API instead of replacing the file. The systemd unit sets
 `TZ` from `[server] timezone` (`cn remote deploy --unit` rewrites it); requests slower than 1.5 s are logged as
-`[slow]` in `journalctl -u cnlearn`.
+`[slow]` in `journalctl -u cnlearn`. A share link `/guest/<[server] guest_key>` opens the site **view-only** for
+someone else (cookie for 30 days, a banner on every page, every non-GET request except /login and /lang is
+refused, `/speak` doesn't record a session); a new `guest_key` revokes old links, an empty one disables them. Simpler: `[server] guest_host` — a second DNS name (its own Caddy site
+block and proxied AAAA record) on which the same app is always view-only for everyone, with no login link.
 
 ## Common problems
 
@@ -271,3 +300,6 @@ syncs AnkiWeb, without a maintenance window. The server's DB runs in WAL mode (i
 - Author's vocabulary slides: the episodes end with the author's own key-word tables — the best available signal of
   what the episode is meant to teach. Read from frames by Claude (no OCR dependency), used only to steer selection;
   cards still come from the native audio.
+- Reading practice: speech stays ahead of writing, so characters are attached only to words already known by ear, in
+  short optional sittings outside Anki (a new card type would have grown the daily queue). Character families
+  (手机/手表/手套) are postponed until ~100+ phrases are known, and then only with words the learner knows.

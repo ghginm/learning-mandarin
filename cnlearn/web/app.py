@@ -16,7 +16,7 @@ from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, Redirect
 from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
 
-from .. import anki, config, db, grammar, i18n, listen, myphrases, prompts, slides, study
+from .. import anki, config, db, grammar, i18n, listen, myphrases, prompts, reading, slides, study
 from ..i18n import tr
 
 HERE = Path(__file__).parent
@@ -26,18 +26,38 @@ app.mount("/media", StaticFiles(directory=config.MEDIA), name="media")
 templates = Jinja2Templates(directory=HERE / "templates")
 templates.env.globals.update(MODES=study.MODES, RATINGS=study.RATINGS, STEP_NAMES=study.STEP_NAMES,
                              MODE_HINT=study.MODE_HINT, STATUS=study.STATUS, cfg=config.settings(),
-                             T=tr, pick=i18n.pick, lang=i18n.lang, mtitle=study.title,
+                             T=tr, pick=i18n.pick, lang=i18n.lang, zh_js=i18n.zh_js, mtitle=study.title,
                              REMOTE=config.get("server", "role") == "remote",
                              SITE_URL=config.get("server", "role") != "remote" and config.get("remote", "url"))
 
 MAINTENANCE = config.DATA / "MAINTENANCE"  # present while the PC syncs with the hosted copy (remote.py)
-PUBLIC = ("/login", "/static/", "/health", "/lang/")
+PUBLIC = ("/login", "/static/", "/health", "/lang/", "/guest/")
+GUEST_ALLOWED = ("/login", "/lang/")  # the only non-GET requests a guest may make
 
 
 def _auth_token() -> str | None:
     """Cookie value proving the login (derived from the password: changing the password logs everyone out)."""
     pw = config.get("server", "password")
     return hmac.new(pw.encode(), b"cnlearn-login", "sha256").hexdigest() if pw else None
+
+
+def _guest_token() -> str | None:
+    """Cookie value of a read-only visitor who came by the share link /guest/<guest_key> (new key = link revoked)."""
+    key = config.get("server", "guest_key")
+    return hmac.new(key.encode(), b"cnlearn-guest", "sha256").hexdigest() if key and _auth_token() else None
+
+
+def _guest_refusal(request: Request):
+    if request.headers.get("sec-fetch-mode") == "navigate" or "form" in request.headers.get("content-type", ""):
+        back = request.headers.get("referer") or "/"
+        return HTMLResponse(
+            f'<!DOCTYPE html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, '
+            f'initial-scale=1"><link rel="stylesheet" href="/static/app.css"></head><body><main class="wrap">'
+            f'<div class="card" style="margin-top:40px"><h3>中文 · {tr("Режим просмотра", "View-only mode")}</h3><p>'
+            f'{tr("Это демо-доступ: смотреть можно всё, но изменения не сохраняются.", "This is a demo access: you can look at everything, but changes are not saved.")}'
+            f'</p><p><a class="btn" href="{back}">{tr("← Назад", "← Back")}</a></p></div></main></body></html>',
+            status_code=403)
+    return JSONResponse({"error": "view-only"}, status_code=403)
 
 
 def _maintenance_page(post: bool) -> HTMLResponse:
@@ -56,12 +76,20 @@ def _maintenance_page(post: bool) -> HTMLResponse:
 
 @app.middleware("http")
 async def _gate(request: Request, call_next):
-    i18n.set_lang(request.cookies.get("lang"))
+    i18n.from_request(request)
     path = request.url.path
     if MAINTENANCE.exists() and not path.startswith(("/static/", "/health")):
         return _maintenance_page(request.method != "GET")
-    tok = _auth_token()
-    if tok and not path.startswith(PUBLIC) and not hmac.compare_digest(request.cookies.get("auth", ""), tok):
+    tok, gtok = _auth_token(), _guest_token()
+    cookie = request.cookies.get("auth", "")
+    host = (request.headers.get("host") or "").split(":")[0].lower()
+    request.state.demo_host = bool(config.get("server", "guest_host")) and host == config.get("server", "guest_host").lower()
+    # the demo host (its own DNS name) is always view-only, for everyone, without a password
+    request.state.guest = request.state.demo_host or bool(gtok and hmac.compare_digest(cookie, gtok))
+    if request.state.guest:
+        if request.method not in ("GET", "HEAD") and not path.startswith(GUEST_ALLOWED):
+            return _guest_refusal(request)
+    elif tok and not path.startswith(PUBLIC) and not hmac.compare_digest(cookie, tok):
         if request.method == "GET":
             nxt = path + (f"?{request.url.query}" if request.url.query else "")
             return RedirectResponse(f"/login?next={quote(nxt)}", status_code=303)
@@ -92,6 +120,18 @@ async def login(request: Request, password: str = Form(...), next: str = Form("/
     return resp
 
 
+@app.get("/guest/{key}")
+def guest_login(request: Request, key: str):
+    """Share link: opens the site in view-only mode (no password, nothing can be changed)."""
+    gk = config.get("server", "guest_key")
+    if not gk or not _auth_token() or not hmac.compare_digest(key, gk):
+        raise HTTPException(404)
+    resp = RedirectResponse("/", status_code=303)
+    secure = request.headers.get("x-forwarded-proto", request.url.scheme) == "https"
+    resp.set_cookie("auth", _guest_token(), max_age=30 * 86400, httponly=True, samesite="lax", secure=secure)
+    return resp
+
+
 def _auth_token_for(password: str) -> str:
     return hmac.new(password.encode(), b"cnlearn-login", "sha256").hexdigest()
 
@@ -100,7 +140,7 @@ def _auth_token_for(password: str) -> str:
 def set_language(request: Request, code: str, next: str = ""):
     back = next if next.startswith("/") and not next.startswith("//") else request.headers.get("referer") or "/"
     resp = RedirectResponse(back, status_code=303)
-    resp.set_cookie("lang", code if code in i18n.LANGS else i18n.default(), max_age=10 * 365 * 86400,
+    resp.set_cookie("lang", code if code in i18n.LANGS else i18n.lang(), max_age=10 * 365 * 86400,
                     samesite="lax")
     return resp
 
@@ -141,8 +181,10 @@ def _startup():
 
 
 def render(request: Request, name: str, **ctx):
-    i18n.set_lang(request.cookies.get("lang"))
+    i18n.from_request(request)
     ctx.setdefault("active", name.split(".")[0])
+    ctx.setdefault("guest", getattr(request.state, "guest", False))
+    ctx.setdefault("demo_host", getattr(request.state, "demo_host", False))
     return templates.TemplateResponse(request, name, ctx)
 
 
@@ -329,7 +371,7 @@ def speak_page(request: Request, modules: str | None = None, attempt: int | None
     c = con()
     ids = [int(x) for x in modules.split(",") if x.strip().isdigit()] if modules else None
     p = prompts.build(c, ids)
-    conv_id = prompts.start_session(c, ids) if p["prompt"] else None
+    conv_id = prompts.start_session(c, ids) if p["prompt"] and not request.state.guest else None
     history = db.rows(c, "SELECT * FROM conversations WHERE completed_at IS NOT NULL ORDER BY completed_at DESC LIMIT 10")
     mods = study.modules_with_state(c)
     return render(request, "speak.html", active="extra", p=p, conv_id=conv_id, history=history, attempt=attempt,
@@ -355,13 +397,14 @@ def speak_complete(conv_id: int, minutes: int = Form(10), self_rating: str = For
 
 @app.get("/extra", response_class=HTMLResponse)
 def extra_page(request: Request):
-    """Hub for optional activities: conversation practice, background listening, grammar map."""
+    """Hub for optional activities: practice, background listening, reference pages."""
     c = con()
     mods = study.modules_with_state(c)
     gm = grammar.grammar_map(c)
     return render(request, "extra.html", mods_done=sum(1 for m in mods if m["state"]["finished"]),
                   week_done=len(study.conversations_this_week(c)), due=study.conversation_due(c, mods),
-                  n_listen=len(listen.modules(c)), phrase_sets=myphrases.sets(c), gm_met=sum(1 for g in gm if g["met"]), gm_total=len(gm))
+                  n_listen=len(listen.modules(c)), phrase_sets=myphrases.sets(c), rp=reading.progress(c),
+                  n_met=c.execute("SELECT COUNT(*) FROM expressions WHERE status!='new'").fetchone()[0], gm_met=sum(1 for g in gm if g["met"]), gm_total=len(gm))
 
 
 # ------------------------------------------------------- my phrases ---
@@ -377,9 +420,9 @@ def phrases_page(request: Request):
 def phrases_add(text: str = Form(...), target: str = Form("auto"), new_title: str = Form("")):
     c = con()
     r = myphrases.add(c, text, target, new_title)
-    msg = tr(f"Добавлено фраз: {r['added']}", f"Phrases added: {r['added']}")
+    msg = tr("Добавлено фраз: {n}", "Phrases added: {n}").format(n=r["added"])
     if r["duplicates"]:
-        msg += tr(f" · уже были: {r['duplicates']}", f" · already there: {r['duplicates']}")
+        msg += tr(" · уже были: {n}", " · already there: {n}").format(n=r["duplicates"])
     dest = f"/phrases/{r['sets'][0]}" if len(r["sets"]) == 1 else "/phrases"
     return RedirectResponse(f"{dest}?msg={quote(msg)}", status_code=303)
 
@@ -406,6 +449,12 @@ def phrase_set_rename(set_id: int, title_ru: str = Form(...), title_en: str = Fo
     return RedirectResponse(f"/phrases/{set_id}", status_code=303)
 
 
+@app.post("/phrases/{set_id}/note")
+def phrase_set_note(set_id: int, note: str = Form("")):
+    myphrases.set_note(con(), set_id, note)
+    return RedirectResponse(f"/phrases/{set_id}", status_code=303)
+
+
 @app.post("/phrases/{set_id}/delete")
 def phrase_set_delete(set_id: int):
     myphrases.delete_set(con(), set_id)
@@ -414,11 +463,11 @@ def phrase_set_delete(set_id: int):
 
 @app.post("/phrase/{phrase_id}/edit")
 def phrase_edit(phrase_id: int, hanzi: str = Form(...), pinyin: str = Form(""), meaning_ru: str = Form(""),
-                meaning_en: str = Form(""), set_id: int = Form(...)):
+                meaning_en: str = Form(""), note: str = Form(""), set_id: int = Form(...)):
     c = con()
     old = db.row(c, "SELECT set_id FROM my_phrases WHERE id=?", (phrase_id,))
     myphrases.update(c, phrase_id, hanzi=hanzi.strip(), pinyin=pinyin.strip(), meaning_ru=meaning_ru.strip(),
-                     meaning_en=meaning_en.strip(), set_id=set_id)
+                     meaning_en=meaning_en.strip(), note=note.strip(), set_id=set_id)
     return RedirectResponse(f"/phrases/{old['set_id'] if old else set_id}", status_code=303)
 
 
@@ -434,15 +483,55 @@ def phrase_delete(phrase_id: int):
 
 @app.get("/grammar", response_class=HTMLResponse)
 def grammar_page(request: Request):
-    i18n.set_lang(request.cookies.get("lang"))
+    i18n.from_request(request)
     gm = grammar.grammar_map(con())
     for g in gm:
         for e in g["met"] + g["upcoming"]:
             e["audio_url"] = "/media/" + e["audio_path"].split("/", 1)[1] if e.get("audio_path") else None
-    levels = [(lv, [g for g in gm if g["level"] == lv]) for lv in ("A1", "A2", "B1")]
-    return render(request, "grammar.html", active="progress", levels=levels,
+    return render(request, "grammar.html", active="extra", blocks=grammar.blocks(gm),
                   n_met=sum(1 for g in gm if g["met"]), n_total=len(gm),
                   max_met=max([len(g["met"]) for g in gm] + [1]))
+
+
+@app.post("/grammar/{gid}/note")
+def grammar_note(gid: str, note: str = Form("")):
+    if gid not in grammar.IDS:
+        raise HTTPException(404)
+    grammar.set_user_note(con(), gid, note)
+    return RedirectResponse(f"/grammar#g-{gid}", status_code=303)
+
+
+# ------------------------------------------------- reading practice ---
+
+@app.get("/reading", response_class=HTMLResponse)
+def reading_page(request: Request):
+    c = con()
+    return render(request, "reading.html", active="extra", s=reading.session(c), rp=reading.progress(c))
+
+
+@app.post("/api/reading")
+def api_reading(kind: str = Form(...), item_id: int = Form(...), ok: int = Form(...)):
+    if not reading.check(con(), kind, item_id, bool(ok)):
+        raise HTTPException(404)
+    return {"ok": True}
+
+
+# ------------------------------------------------------- my vocabulary ---
+
+@app.get("/vocab", response_class=HTMLResponse)
+def vocab_page(request: Request, all: int = 0):
+    c = con()
+    exprs = db.rows(c, "SELECT e.*, m.title mtitle, json_extract(m.data, '$.title_en') mtitle_en, "
+                       "(SELECT cl.audio_path FROM clips cl WHERE cl.expression_id=e.id ORDER BY cl.id LIMIT 1) audio_path "
+                       "FROM expressions e LEFT JOIN modules m ON m.id=e.first_module_id "
+                       "ORDER BY e.first_seen_at IS NULL, e.first_seen_at DESC, e.id")
+    n_met = sum(1 for e in exprs if e["status"] != "new")
+    n_all = len(exprs)
+    if not all:
+        exprs = [e for e in exprs if e["status"] != "new"]
+    for e in exprs:
+        e["audio_url"] = "/media/" + e["audio_path"].split("/", 1)[1] if e["audio_path"] else None
+    return render(request, "vocab.html", active="extra", exprs=exprs, n_met=n_met, n_all=n_all, show_all=bool(all))
 
 
 # ------------------------------------------------- background listening ---
@@ -584,14 +673,11 @@ def progress(request: Request):
                               "ON a.id=s.attempt_id WHERE a.module_id=?", (m["id"],)).fetchone()[0]
     hist = study.weekly_history(c)
     mx = max([h["minutes"] for h in hist] + [config.get("learner", "weekly_minutes_target")])
-    exprs = db.rows(c, "SELECT e.*, m.title mtitle, json_extract(m.data, '$.title_en') mtitle_en FROM expressions e "
-                       "LEFT JOIN modules m ON m.id=e.first_module_id "
-                       "ORDER BY e.first_seen_at IS NULL, e.first_seen_at DESC, e.id")
     convs = db.rows(c, "SELECT * FROM conversations WHERE completed_at IS NOT NULL ORDER BY completed_at DESC")
     total_minutes = (c.execute("SELECT COALESCE(SUM(seconds),0) FROM attempt_steps").fetchone()[0] / 60
                      + c.execute("SELECT COALESCE(SUM(minutes),0) FROM conversations").fetchone()[0])
-    return render(request, "progress.html", mods=mods, hist=hist, hist_max=mx or 1, vc=study.vocab_counts(c),
-                  exprs=exprs, convs=convs, week=study.week_summary(c), total_minutes=total_minutes)
+    return render(request, "progress.html", mods=mods, hist=hist, hist_max=mx or 1, rp=reading.progress(c),
+                  convs=convs, week=study.week_summary(c), total_minutes=total_minutes)
 
 
 # -------------------------------------------------------------- anki ---
@@ -619,8 +705,8 @@ def anki_action(request: Request, action: str, module_id: str = Form("")):
             st = anki.sync_notes(c, int(module_id) if module_id.isdigit() else None)
             anki.refresh_status(c)
             anki.sync_ankiweb()
-            msg = tr(f"Карточки: +{st['added']}, обновлено {st['updated']}; синхронизация с AnkiWeb запущена",
-                     f"Cards: +{st['added']}, updated {st['updated']}; AnkiWeb sync started")
+            msg = tr("Карточки: +{a}, обновлено {u}; синхронизация с AnkiWeb запущена",
+                     "Cards: +{a}, updated {u}; AnkiWeb sync started").format(a=st["added"], u=st["updated"])
         elif action == "ankiweb":
             anki.sync_ankiweb()
             msg = tr("Синхронизация с AnkiWeb запущена", "AnkiWeb sync started")

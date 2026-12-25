@@ -121,6 +121,11 @@ def prepare(con, video_id: int, log=print, force_asr: bool = False, reselect: bo
                 grammar.tag(con, log=log)  # grammar map tags for the new expressions
             except Exception as e:  # not essential: `cn grammar` fills the gaps later
                 log(f"[grammar] skipped: {e}")
+            try:
+                from . import reading
+                reading.annotate(con, log=log)  # words for reading practice; `cn words` fills the gaps later
+            except Exception as e:
+                log(f"[words] skipped: {e}")
         if sync_anki:
             if anki.available():
                 anki.sync_notes(con, mod_id, log=log)

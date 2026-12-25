@@ -72,8 +72,14 @@ def _py(code: str) -> str:
     return f"cd {_rpath()} && PYTHONUTF8=1 venv/bin/python -c {shlex.quote(code)}"
 
 
-def db_hash(path: Path | None = None) -> str:
-    """Hash of the database content, ignoring bookkeeping tables (kv, jobs) that change on their own."""
+HASH_VERSION = 2
+
+
+def db_hash(path: Path | None = None, version: int = HASH_VERSION) -> str:
+    """Hash of the database content, ignoring bookkeeping tables (kv, jobs) that change on their own.
+
+    Version 2 ignores the schema: a migration (a new empty table, a new column of NULLs) run on one side only must not
+    look like an edit. Version 1 (schema included) is kept to read sync states saved before the change."""
     con = sqlite3.connect(path or config.DB_PATH)
     h = hashlib.sha256()
     tables = [r[0] for r in con.execute("SELECT name FROM sqlite_master WHERE type='table' ORDER BY name")]
@@ -81,9 +87,17 @@ def db_hash(path: Path | None = None) -> str:
         if t in ("kv", "jobs") or t.startswith("sqlite_"):
             continue
         cols = [r[1] for r in con.execute(f"PRAGMA table_info({t})")]
-        h.update(f"#{t}:{','.join(cols)}".encode())
+        if version == 1:
+            h.update(f"#{t}:{','.join(cols)}".encode())
+        first = True
         for row in con.execute(f"SELECT * FROM {t} ORDER BY rowid"):
-            h.update(repr(row).encode())
+            if version == 1:
+                h.update(repr(row).encode())
+                continue
+            if first:
+                h.update(f"#{t}".encode())
+                first = False
+            h.update(repr(sorted((c, v) for c, v in zip(cols, row) if v is not None)).encode())
     con.close()
     return h.hexdigest()[:16]
 
@@ -93,7 +107,7 @@ def _state() -> dict:
 
 
 def _save_state(h: str) -> None:
-    STATE.write_text(json.dumps({"hash": h, "at": db.now()}), encoding="utf-8")
+    STATE.write_text(json.dumps({"hash": h, "v": HASH_VERSION, "at": db.now()}), encoding="utf-8")
 
 
 # ------------------------------------------------------------------ files ---
@@ -162,9 +176,9 @@ def push_files(log=print) -> int:
 
 # --------------------------------------------------------------- database ---
 
-def remote_hash() -> str | None:
+def remote_hash(version: int = HASH_VERSION) -> str | None:
     out = ssh(_py("from cnlearn import remote; import os; "
-                  "print(remote.db_hash() if os.path.exists('data/learn.db') else '')")).decode().strip()
+                  f"print(remote.db_hash(version={version}) if os.path.exists('data/learn.db') else '')")).decode().strip()
     return out or None
 
 
@@ -279,9 +293,10 @@ def _pc_jobs(con, log=print, prepare: int = 0) -> None:
 
 
 def sync(log=print, prepare: int = 0, prefer: str = "") -> None:
-    last = _state().get("hash")
-    local_before = db_hash()
-    rh = remote_hash()
+    st = _state()
+    last, ver = st.get("hash"), st.get("v", 1)  # a state saved by the old code holds a version-1 hash
+    local_before = db_hash(version=ver)
+    rh = remote_hash(ver)
     remote_changed = rh is not None and rh != last
     local_changed = local_before != last
     if rh is None:

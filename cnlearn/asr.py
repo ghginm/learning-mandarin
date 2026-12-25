@@ -112,6 +112,24 @@ def verify_span(media_path: Path, start: float, end: float, expected: str) -> di
     return {"sim": round(sim, 3), "head": head, "tail": tail, "heard": got}
 
 
+def drop_stray_head(media_path: Path, s: float, e: float, hanzi: str, r: dict) -> tuple[float, dict]:
+    """Cut a stray sound + pause off the clip's start, unless recognition then misses anything of the phrase."""
+    ns = media.after_stray_head(media_path, s, e)
+    if ns is None:
+        return s, r
+    r2 = verify_span(media_path, ns, e, hanzi)
+    if r2["head"] != "ok" or r2["sim"] < r["sim"] or r2.get("by_context"):
+        return s, r
+    # Whisper can guess a missing first word from the rest of the phrase. If the first syllable really sounds
+    # after `ns`, cutting deeper must lose it; if nothing changes, it was a guess → keep the clip as it is.
+    want = textutil.syllables(hanzi)
+    for deeper in (0.35, 0.45, 0.55):
+        got = textutil.syllables(verify_span(media_path, ns + deeper, e, hanzi)["heard"])
+        if got[:1] != want[:1] or len(got) < len(want):
+            return ns, r2
+    return s, r
+
+
 def refine_items(media_path: Path, items: list[dict], log=print) -> None:
     """Adjust clip boundaries where the first/last syllable is clipped or a neighbour's syllable leaks in."""
     for it in items:
@@ -157,6 +175,7 @@ def refine_items(media_path: Path, items: list[dict], log=print) -> None:
                 if r3["sim"] >= r["sim"] - 0.1 and not (r3["tail"] == "extra" and r["tail"] != "extra") \
                         and not (r3["tail"] == "cut" and r["tail"] != "cut"):
                     e, r = ne, r3
+        s, r = drop_stray_head(media_path, s, e, it["hanzi"], r)
         it["clip_start"], it["clip_end"] = round(s, 3), round(e, 3)
         it["verify"] = r
         flag = "" if r["sim"] >= 0.8 and r["head"] == r["tail"] == "ok" else f"  <-- check ({r['head']}/{r['tail']})"

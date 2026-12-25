@@ -37,6 +37,9 @@ def run(con, deep: bool = False, with_anki: bool = True) -> dict:
         if c["asr_conf"] is not None and c["asr_conf"] < 0.6:
             warns.append(f"{tag} low ASR confidence {c['asr_conf']:.2f} — check text against audio")
         if deep:
+            tail = media.decode_16k(p)[-2400:]
+            if len(tail) and float(abs(tail).max()) > 0.01:  # cut_clip always ends with 0.3 s of silence
+                errors.append(f"{tag} clip breaks off without its silent tail (stale file? delete it and run cn build)")
             v = media.volume_stats(p)
             if v["mean"] is not None and v["mean"] < -35:
                 errors.append(f"{tag} nearly silent clip (mean {v['mean']} dB)")

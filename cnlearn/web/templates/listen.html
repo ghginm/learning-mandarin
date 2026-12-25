@@ -38,7 +38,7 @@
   {% for it in t["items"] %}
     <li data-t="{{ it.t0 }}" data-t1="{{ it.t1 }}">
       <div><span class="hanzi">{{ it.hanzi }}</span> <span class="pinyin">{{ it.pinyin }}</span></div>
-      <div class="small">{{ it.meaning_en if lang() == 'en' else (it.meaning_ru or it.meaning_en) }}</div>
+      <div class="small">{{ it.meaning_en if lang() != 'ru' else (it.meaning_ru or it.meaning_en) }}</div>
     </li>
   {% endfor %}
   </ol>

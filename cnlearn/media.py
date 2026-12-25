@@ -95,6 +95,33 @@ def snap_to_speech(path: Path, clip_start: float, clip_end: float, word_start: f
     return round(cs, 3), round(ce, 3)
 
 
+def after_stray_head(path: Path, start: float, end: float) -> float | None:
+    """A clip may open with a stray scrap (the end of the previous word, a click, a noise; ≤ 0.75 s) followed by a
+    pause of ≥ 0.35 s — recognition ignores it, but the listener hears a broken start and dead air. Returns the
+    start just before the real phrase, or None. The scrap may also be a real first word: the caller must verify."""
+    a = decode_16k_span(path, start, end)
+    hop = 160  # 10 ms
+    n = len(a) // hop
+    if n < 60:
+        return None
+    env = 20 * np.log10(np.sqrt(np.mean(a[:n * hop].reshape(n, hop) ** 2, axis=1)) + 1e-9)
+    loud = env > max(-55.0, float(np.percentile(env, 95)) - 22.0)
+    on = [i for i in range(n - 2) if loud[i:i + 3].all()]
+    if not on:
+        return None
+    runs = [[on[0], on[0]]]                       # stretches of sound separated by pauses
+    for i in on[1:]:
+        if i - runs[-1][1] > 37:
+            runs.append([i, i])
+        else:
+            runs[-1][1] = i
+    if runs[0][1] - runs[0][0] + 3 > 75:
+        return None
+    # the phrase starts at the first stretch long enough to be speech (clicks in between are skipped)
+    cur = next((r[0] for r in runs[1:] if r[1] - r[0] + 3 >= 20), runs[0][0])
+    return round(start + cur * 0.01 - 0.12, 3) if cur > 37 else None
+
+
 def duration(path: Path) -> float:
     p = subprocess.run(creationflags=NO_WINDOW, args=[ffprobe(), "-v", "error", "-show_entries", "format=duration", "-of", "json", str(path)],
                        capture_output=True, text=True, check=True)

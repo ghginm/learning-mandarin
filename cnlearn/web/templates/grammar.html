@@ -1,38 +1,73 @@
 {% extends "base.html" %}
 {% block content %}
-<p class="small"><a href="/progress">← {{ T("Прогресс", "Progress") }}</a></p>
+<p class="crumbs small"><a href="/extra">{{ T("Доп. занятия", "Extras") }}</a> ›</p>
 <h1>{{ T("Карта грамматики", "Grammar map") }}</h1>
-<p class="muted">{{ T("Какие грамматические конструкции уже встречались в ваших фразах и сколько раз. Учить правила сейчас не нужно: пока вы просто копите живые примеры. Позже грамматику удобно разбирать именно на них — на фразах, которые вы уже узнаёте на слух. Ссылки ведут в Chinese Grammar Wiki.", "Which grammar constructions have already appeared in your phrases, and how often. No need to study rules now: you are collecting real examples. Later, grammar is best studied on exactly these — phrases you already recognise by ear. Links go to the Chinese Grammar Wiki.") }}</p>
+<p class="muted">{{ T("Грамматические конструкции, сгруппированные по темам. У каждой — короткое объяснение, образцовый пример и ваши собственные фразы из модулей, где эта конструкция встретилась. Заучивать правила сейчас не нужно: откройте конструкцию, когда она попалась в модуле, и посмотрите, как она устроена.", "Grammar constructions grouped by topic. Each has a short explanation, a model example and your own phrases from the modules where it appeared. No need to memorise rules now: open a construction when you meet it in a module and see how it works.") }}</p>
 <p class="stat"><b>{{ n_met }}</b> {{ T("из", "of") }} {{ n_total }} {{ T("конструкций уже встречались", "constructions met so far") }}</p>
 
-{% for lv, items in levels %}{% if items %}
-<h2>{{ lv }}</h2>
-<div class="gm">
-  {% for g in items %}
-  <details class="gm-row{{ ' none' if not g.met }}">
-    <summary>
-      <span class="gm-pat">{{ g.pattern }}</span>
-      <span class="gm-name">{{ g.name }}</span>
-      <span class="gm-bar"><span style="width: {{ (100 * g.met|length / max_met)|round|int }}%"></span></span>
-      <span class="gm-n"><b>{{ g.met|length }}</b>{% if g.upcoming %} <span class="muted small" title="{{ T('в подготовленных, ещё не начатых модулях', 'in prepared modules not started yet') }}">+{{ g.upcoming|length }}</span>{% endif %}</span>
-    </summary>
-    <div class="gm-body">
-      {% if g.met %}
-      <ul class="gm-ex">
-        {% for e in g.met %}
-        <li>{% if e.audio_url %}<button class="gm-play" data-src="{{ e.audio_url }}" title="{{ T('Слушать', 'Listen') }}">▶</button>{% endif %}
-          <span class="zh">{{ e.hanzi }}</span> <span class="muted small">{{ e.pinyin }} — {{ e.meaning_en if lang() == 'en' else (e.meaning_ru or e.meaning_en) }}</span></li>
-        {% endfor %}
-      </ul>
-      {% else %}
-      <p class="muted small">{{ T("Пока не встречалась в пройденном материале.", "Not met in studied material yet.") }}{% if g.upcoming %} {{ T("Есть в подготовленных модулях:", "Appears in prepared modules:") }} {{ g.upcoming|length }}.{% endif %}</p>
-      {% endif %}
-      <p class="small"><a href="{{ g.wiki }}" target="_blank" rel="noopener">{{ T("Объяснение в Chinese Grammar Wiki ↗", "Explanation in the Chinese Grammar Wiki ↗") }}</a></p>
-    </div>
-  </details>
-  {% endfor %}
-</div>
-{% endif %}{% endfor %}
+<nav class="gm-toc">
+  {% for b in blocks %}<a href="#b-{{ b.key }}" class="gm-chip{{ ' none' if not b.n_met }}">{{ b.title }} <span class="muted">{{ b.n_met }}/{{ b.cons|length }}</span></a>{% endfor %}
+</nav>
+<p class="muted small gm-legend"><mark class="gm-hl">{{ T("выделено", "highlighted") }}</mark> — {{ T("слова самой конструкции", "the construction's own words") }} · <b class="gm-fixed">把</b> — {{ T("постоянная часть схемы", "fixed part of the pattern") }} · {{ T("число справа — сколько ваших фраз с ней (+ ещё в подготовленных модулях)", "number on the right — how many of your phrases use it (+ more in prepared modules)") }}</p>
+
+{% for b in blocks %}
+<section class="gm-block" id="b-{{ b.key }}">
+  <h2>{{ b.title }} <span class="muted small">{{ b.n_met }}/{{ b.cons|length }}</span></h2>
+  <p class="muted gm-intro">{{ b.intro }}</p>
+  <div class="gm">
+    {% for g in b.cons %}
+    <details class="gm-row{{ ' none' if not g.met and not g.my_note }}" id="g-{{ g.id }}">
+      <summary>
+        <span class="gm-pat">{{ g.pattern }}</span>
+        <span class="gm-name">{{ g.name }} <span class="gm-lv">{{ g.level }}</span>{% if g.my_note %} <span class="gm-lv" title="{{ T('есть ваша заметка', 'has your note') }}">✎</span>{% endif %}</span>
+        <span class="gm-bar"><span style="width: {{ (100 * g.met|length / max_met)|round|int }}%"></span></span>
+        <span class="gm-n"><b>{{ g.met|length }}</b>{% if g.upcoming %} <span class="muted small" title="{{ T('в подготовленных, ещё не начатых модулях', 'in prepared modules not started yet') }}">+{{ g.upcoming|length }}</span>{% endif %}</span>
+      </summary>
+      <div class="gm-body">
+        <div class="gm-cols">
+          {% if g.what %}<div class="gm-box"><h4>{{ T("Что это", "What it is") }}</h4><p>{{ g.what }}</p>
+            <p class="gm-formula">{{ g.pattern }}</p></div>{% endif %}
+          {% if g.example %}<div class="gm-box gm-model"><h4>{{ T("Пример", "Example") }}</h4>
+            <div class="zh gm-big">{{ g.example }}</div>
+            <div class="pinyin small">{{ g.example_pinyin }}</div>
+            <div class="muted small">{{ g.example_meaning }}</div></div>{% endif %}
+        </div>
+        {% for s in g.compares %}<div class="gm-box gm-compare"><h4>{{ s.title or T("Сравните", "Compare") }}</h4>
+          {% if s.intro %}<p class="small">{{ s.intro }}</p>{% endif %}
+          {% for x in s.sents %}<div class="gm-cmp"><span class="zh gm-big">{{ x.zh }}</span> <span class="pinyin small">{{ x.pinyin }}</span><div class="muted small">{{ x.meaning }}</div></div>{% endfor %}
+          {% if s.note %}<p class="small">{{ s.note }}</p>{% endif %}
+          {% if s.table %}<table class="gm-ctab">
+            {% if s.table.cols %}<tr>{% for c in s.table.cols %}<th>{{ c }}</th>{% endfor %}</tr>{% endif %}
+            {% for r in s.table.rows %}<tr>{% for x in r %}<td><span class="zh">{{ x.zh }}</span><div class="pinyin small">{{ x.pinyin }}</div><div class="muted small">{{ x.meaning }}</div></td>{% endfor %}</tr>{% endfor %}
+          </table>{% endif %}</div>{% endfor %}
+        {% if g.watch %}<p class="gm-watch"><b>{{ T("Обратите внимание:", "Watch out:") }}</b> {{ g.watch }}</p>{% endif %}
+        <div class="gm-mine">
+          {% if g.my_note %}<h4>{{ T("Мои заметки", "My notes") }}</h4><div class="note-text">{{ g.my_note }}</div>{% endif %}
+          <details class="inline-edit"><summary class="small">{% if g.my_note %}{{ T("править заметку", "edit the note") }}{% else %}{{ T("+ моя заметка (сравнение, объяснение)", "+ my note (a comparison, an explanation)") }}{% endif %}</summary>
+            <form method="post" action="/grammar/{{ g.id }}/note" class="note-form">
+              <textarea name="note" rows="4" placeholder="{{ T('Например: 我关上窗户 / 我把窗户关上 — с 把 акцент на результате', 'E.g.: 我关上窗户 / 我把窗户关上 — 把 puts the focus on the result') }}">{{ g.my_note }}</textarea>
+              <button class="btn small">{{ T("Сохранить", "Save") }}</button>
+            </form>
+          </details>
+        </div>
+        <h4>{{ T("Ваши фразы", "Your phrases") }} <span class="muted small">({{ g.met|length }})</span></h4>
+        {% if g.met %}
+        <ul class="gm-ex">
+          {% for e in g.met %}
+          <li>{% if e.audio_url %}<button class="gm-play" data-src="{{ e.audio_url }}" title="{{ T('Слушать', 'Listen') }}">▶</button>{% endif %}
+            <span class="zh">{{ e.hl }}</span> <span class="muted small">{{ e.pinyin }} — {{ e.meaning_en if lang() != 'ru' else (e.meaning_ru or e.meaning_en) }}</span></li>
+          {% endfor %}
+        </ul>
+        {% else %}
+        <p class="muted small">{{ T("Пока не встречалась в пройденном материале.", "Not met in studied material yet.") }}{% if g.upcoming %} {{ T("Есть в подготовленных модулях:", "Appears in prepared modules:") }} {{ g.upcoming|length }}.{% endif %}</p>
+        {% endif %}
+        <p class="small"><a href="{{ g.wiki }}" target="_blank" rel="noopener">{{ T("Подробнее в Chinese Grammar Wiki ↗", "More in the Chinese Grammar Wiki ↗") }}</a></p>
+      </div>
+    </details>
+    {% endfor %}
+  </div>
+</section>
+{% endfor %}
 <audio id="gm-audio" preload="none"></audio>
 <script>
 (() => {
@@ -40,6 +75,9 @@
   document.querySelectorAll('.gm-play').forEach(b => b.addEventListener('click', e => {
     e.preventDefault(); a.src = b.dataset.src; a.play();
   }));
+  // a link to #g-<id> opens that construction
+  const open = () => { const d = location.hash.startsWith('#g-') && document.querySelector(location.hash); if (d) d.open = true; };
+  window.addEventListener('hashchange', open); open();
 })();
 </script>
 {% endblock %}

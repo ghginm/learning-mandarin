@@ -4,6 +4,16 @@
 <h1>{{ pick(s, "title") }}</h1>
 <p class="muted small">{{ items|length }} {{ T("фраз", "phrases") }} · {% if s.practiced_at %}{{ T("пройден", "practised") }} {{ s.practiced_at|date }}, ×{{ s.times_practiced }}{% else %}{{ T("ещё не проходили", "not practised yet") }}{% endif %}</p>
 
+<div class="card set-note">
+  {% if s.note %}<div class="note-text">{{ s.note }}</div>{% endif %}
+  <details class="inline-edit"><summary class="small">{% if s.note %}{{ T("править комментарий", "edit the comment") }}{% else %}{{ T("+ комментарий к блоку (конструкции, подсказки)", "+ comment on the block (constructions, tips)") }}{% endif %}</summary>
+    <form method="post" action="/phrases/{{ s.id }}/note" class="note-form">
+      <textarea name="note" rows="4" placeholder="{{ T('Например: 在哪儿 — где? 去哪儿 — куда? 从哪儿 — откуда?', 'E.g.: 在哪儿 — where? 去哪儿 — where to? 从哪儿 — where from?') }}">{{ s.note or '' }}</textarea>
+      <button class="btn small">{{ T("Сохранить", "Save") }}</button>
+    </form>
+  </details>
+</div>
+
 {% if items %}
 <div class="card practice" id="practice">
   <div class="seg" role="group">
@@ -17,6 +27,7 @@
       <div class="hanzi" id="pr-hanzi"></div>
       <div class="pinyin" id="pr-pinyin"></div>
       <div class="muted" id="pr-meaning"></div>
+      <div class="note-text small" id="pr-note"></div>
     </div>
   </div>
   <div class="btn-row">
@@ -32,7 +43,7 @@
   <table class="tbl">
     {% for p in items %}
     <tr>
-      <td class="hz-cell">{{ p.hanzi }}</td><td class="small">{{ p.pinyin }}</td><td class="small">{{ pick(p, "meaning") }}</td>
+      <td class="hz-cell">{{ p.hanzi }}</td><td class="small">{{ p.pinyin }}</td><td class="small">{{ pick(p, "meaning") }}{% if p.note %}<div class="note-text muted">{{ p.note }}</div>{% endif %}</td>
       <td class="nowrap">
         <details class="inline-edit"><summary class="small">{{ T("править", "edit") }}</summary>
           <form method="post" action="/phrase/{{ p.id }}/edit" class="edit-form">
@@ -40,6 +51,7 @@
             <input name="pinyin" value="{{ p.pinyin }}" placeholder="pinyin">
             <input name="meaning_ru" value="{{ p.meaning_ru }}" placeholder="RU">
             <input name="meaning_en" value="{{ p.meaning_en }}" placeholder="EN">
+            <textarea name="note" rows="2" placeholder="{{ T('Комментарий: конструкция, подсказка', 'Comment: construction, tip') }}">{{ p.note or '' }}</textarea>
             <select name="set_id">{% for x in sets %}<option value="{{ x.id }}" {{ 'selected' if x.id == s.id }}>{{ pick(x, "title") }}</option>{% endfor %}</select>
             <button class="btn small">{{ T("Сохранить", "Save") }}</button>
           </form>
@@ -69,9 +81,9 @@
 {% if items %}
 <script>
 (() => {
-  const EN = document.documentElement.lang === 'en';
-  const T = (ru, en) => (EN ? en : ru);
-  const all = {{ items|tojson }}.map(p => ({h: p.hanzi, p: p.pinyin || '',
+  const LANG = document.documentElement.lang, EN = LANG !== 'ru';
+  const T = (ru, en) => (LANG === 'ru' ? ru : LANG === 'zh' ? ((window.ZH || {})[en] || en) : en);
+  const all = {{ items|tojson }}.map(p => ({h: p.hanzi, p: p.pinyin || '', n: p.note || '',
     m: EN ? (p.meaning_en || p.meaning_ru || '') : (p.meaning_ru || p.meaning_en || '')}));
   const $ = id => document.getElementById(id);
   const HINT = {
@@ -98,6 +110,7 @@
     $('pr-hanzi').textContent = dir === 'prod' ? x.h : '';
     $('pr-pinyin').textContent = x.p;
     $('pr-meaning').textContent = dir === 'prod' ? '' : x.m;
+    $('pr-note').textContent = x.n;
     $('pr-answer').hidden = !reveal;
     $('pr-next').textContent = reveal ? T('Дальше', 'Next') : T('Показать', 'Show');
   }

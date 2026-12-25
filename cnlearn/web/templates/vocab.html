@@ -1,0 +1,34 @@
+{% extends "base.html" %}
+{% block content %}
+<p class="crumbs small"><a href="/extra">{{ T("Доп. занятия", "Extras") }}</a> ›</p>
+<h1>{{ T("Мой словарь", "My vocabulary") }}</h1>
+<div class="seg" role="group">
+  <a href="/vocab" class="{{ 'on' if not show_all }}">{{ T("Встреченные", "Met") }} ({{ n_met }})</a><a href="/vocab?all=1" class="{{ 'on' if show_all }}">{{ T("Вместе с ещё не изученными", "Including not studied yet") }} ({{ n_all }})</a>
+</div>
+{% if exprs %}
+<p><input type="search" id="vq" placeholder="{{ T('Поиск: иероглифы, пиньинь без тонов или перевод', 'Search: characters, pinyin without tones or translation') }}" aria-label="{{ T('Поиск', 'Search') }}"></p>
+<table class="tbl" id="vt">
+  <tr><th></th><th>{{ T("Выражение", "Expression") }}</th><th>{{ T("Пиньинь", "Pinyin") }}</th><th>{{ T("Перевод", "Translation") }}</th><th>{{ T("Модуль", "Module") }}</th><th>{{ T("Статус", "Status") }}</th></tr>
+  {% for e in exprs %}
+  <tr class="v" data-s="{{ e.hanzi }} {{ e.meaning_ru or '' }} {{ e.meaning_en or '' }}" data-p="{{ e.pinyin or '' }}">
+    <td>{% if e.audio_url %}<button class="gm-play play-one" data-audio="{{ e.audio_url }}" aria-label="{{ T('Прослушать', 'Play') }}">▶</button>{% endif %}</td>
+    <td class="hz-cell">{{ e.hanzi }}</td><td class="small">{{ e.pinyin }}</td><td class="small">{{ pick(e, "meaning") }}</td>
+    <td class="small">{% if e.first_module_id %}<a href="/module/{{ e.first_module_id }}">{{ T(e.mtitle or '', e.mtitle_en or e.mtitle or '') }}</a>{% endif %}</td>
+    <td><span class="chip soft small st-{{ e.status }}">{{ STATUS[e.status] }}</span></td></tr>
+  {% endfor %}
+</table>
+<p class="muted" id="vnone" hidden>{{ T("Ничего не найдено.", "Nothing found.") }}</p>
+<script>
+(() => {
+  const plain = s => s.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
+  const rows = [...document.querySelectorAll('#vt tr.v')].map(r => [r, plain(r.dataset.s), plain(r.dataset.p).replace(/[^a-z]/g, '')]);
+  document.getElementById('vq').addEventListener('input', e => {
+    const q = plain(e.target.value.trim()), p = q.replace(/[\s']/g, '');
+    let n = 0;
+    rows.forEach(([r, s, py]) => { r.hidden = !(s.includes(q) || (/^[a-z]+$/.test(p) && py.includes(p))); n += !r.hidden; });
+    document.getElementById('vnone').hidden = n > 0;
+  });
+})();
+</script>
+{% else %}<p class="muted">{{ T("Фразы появятся здесь, когда вы начнёте первый модуль.", "Phrases appear here once you start your first module.") }}</p>{% endif %}
+{% endblock %}

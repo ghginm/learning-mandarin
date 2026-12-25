@@ -1,31 +1,41 @@
 {% extends "base.html" %}
 {% block content %}
 <h1>{{ T("Доп. занятия", "Extras") }}</h1>
-<p class="muted">{{ T("Всё, что помимо прохождения модулей. Разговор также предлагается внутри модуля (шаг «Разговор») и на главной, когда подходит время.", "Everything beyond working through modules. Conversation is also offered inside a module (the Speak step) and on the home page when it is due.") }}</p>
+<p class="muted">{{ T("Всё это по желанию, помимо модулей.", "All optional, beyond the modules.") }}</p>
 
+<h2>{{ T("Практика", "Practice") }}</h2>
 <section class="extra-grid">
   <a class="card" href="/speak">
     <h3>{{ T("Разговор с ChatGPT", "Conversation with ChatGPT") }}</h3>
-    <p class="muted small">{{ T("Голосовая практика по фразам из ваших модулей: копируете контекст, говорите в ChatGPT Voice, вставляете фидбек.", "Voice practice on the phrases from your modules: copy the context, talk in ChatGPT Voice, paste the feedback back.") }}</p>
+    <p class="muted small">{{ T("Голосом, на фразах из ваших модулей.", "By voice, on the phrases from your modules.") }}</p>
     <p class="small">
       {% if not mods_done %}<span class="muted">{{ T("Откроется после первого пройденного модуля.", "Opens after your first finished module.") }}</span>
       {% else %}{{ T("На этой неделе:", "This week:") }} {{ week_done }} {{ T("из", "of") }} {{ cfg.learner.conversations_per_week }}{% if due %} · <b class="gold-text">{{ T("пора поговорить", "time to talk") }}</b>{% endif %}{% endif %}
     </p>
   </a>
+  <a class="card" href="/reading">
+    <h3>{{ T("Чтение", "Reading") }}</h3>
+    <p class="muted small">{{ T("Узнавать иероглифы слов, которые вы уже знаете на слух. 3–5 минут.", "Recognise the characters of words you already know by ear. 3–5 minutes.") }}</p>
+    <p class="small">{% if rp.heard %}{{ T("Узнаю слов:", "Words recognised:") }} {{ rp.read }} {{ T("из", "of") }} {{ rp.heard }}{% else %}<span class="muted">{{ T("Откроется после первого пройденного модуля.", "Opens after your first finished module.") }}</span>{% endif %}</p>
+  </a>
   <a class="card" href="/phrases">
     <h3>{{ T("Мои фразы", "My phrases") }}</h3>
-    <p class="muted small">{{ T("Фразы, которые вы нашли сами. Разложены по блокам по смыслу — каждый блок удобно пройти за раз: перевод → сказать по-китайски.", "Phrases you found yourself, grouped into blocks by meaning — each block is easy to go through in one go: translation → say it in Chinese.") }}</p>
+    <p class="muted small">{{ T("Фразы, которые вы нашли сами: перевод → сказать по-китайски.", "Phrases you found yourself: translation → say it in Chinese.") }}</p>
     <p class="small">{% if phrase_sets %}{{ T("Блоков:", "Blocks:") }} {{ phrase_sets|length }} · {{ T("фраз:", "phrases:") }} {{ phrase_sets|sum(attribute="n") }}{% else %}<span class="muted">{{ T("Пока пусто — добавьте первые фразы.", "Empty for now — add your first phrases.") }}</span>{% endif %}</p>
   </a>
-  <a class="card" href="/listen">
-    <h3>{{ T("Фоновое аудио", "Background listening") }}</h3>
-    <p class="muted small">{{ T("Отдельная запись на каждый пройденный модуль — слушайте по кругу, пока рисуете, гуляете или едете. По желанию, не учитывается в занятиях.", "A separate track for each finished module — loop it while drawing, walking or commuting. Optional, not counted as study.") }}</p>
-    <p class="small">{% if n_listen %}{{ T("Записей:", "Tracks:") }} {{ n_listen }}{% else %}<span class="muted">{{ T("Появится после первого пройденного модуля.", "Appears after your first finished module.") }}</span>{% endif %}</p>
-  </a>
-  <a class="card" href="/grammar">
-    <h3>{{ T("Карта грамматики", "Grammar map") }}</h3>
-    <p class="muted small">{{ T("Какие конструкции уже встречались в ваших фразах — с примерами и аудио. Пока просто копит примеры.", "Which constructions have appeared in your phrases — with examples and audio. For now it just collects examples.") }}</p>
-    <p class="small">{{ T("Встречено:", "Met:") }} {{ gm_met }} {{ T("из", "of") }} {{ gm_total }}</p>
-  </a>
 </section>
+
+<h2>{{ T("Фоном", "In the background") }}</h2>
+<div class="list">
+  <a class="row" href="/listen"><span><b>{{ T("Фоновое аудио", "Background listening") }}</b> <span class="muted small">· {{ T("фразы пройденных модулей по кругу", "phrases of finished modules on a loop") }}</span></span>
+    <span class="muted small">{% if n_listen %}{{ T("Записей:", "Tracks:") }} {{ n_listen }}{% endif %}</span></a>
+</div>
+
+<h2>{{ T("Справочник", "Reference") }}</h2>
+<div class="list">
+  <a class="row" href="/vocab"><span><b>{{ T("Мой словарь", "My vocabulary") }}</b> <span class="muted small">· {{ T("все встреченные фразы, с поиском и озвучкой", "every phrase you have met, with search and audio") }}</span></span>
+    <span class="muted small">{{ n_met }}</span></a>
+  <a class="row" href="/grammar"><span><b>{{ T("Карта грамматики", "Grammar map") }}</b> <span class="muted small">· {{ T("конструкции на примерах из ваших фраз", "constructions with examples from your phrases") }}</span></span>
+    <span class="muted small">{{ gm_met }} / {{ gm_total }}</span></a>
+</div>
 {% endblock %}
