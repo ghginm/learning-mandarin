@@ -228,7 +228,9 @@ Unsuitable videos: status `skipped` (button in the library). Record the decision
   recorded anywhere. One looping MP3 per finished module (the learner picks the track, listed in study order;
   a long all-in-one track was rejected): original clip → 2 s pause → English translation (offline Windows SAPI
   voice — the only synthetic speech, and never Chinese) → clip again; or Chinese only ×2. Phrases in video order.
-  Cached by a key of its inputs (`data/listen/m<module>_<mode>.mp3`). The page lists the track's phrases,
+  Cached by a key of its inputs (`data/listen/m<module>_<mode>.mp3`). `cn remote sync` also builds the English-hint
+  tracks of prepared, not yet finished modules (`listen.prebuild`), so the site has them at once; the page still lists
+  finished modules only. The page lists the track's phrases,
   highlights the current one and seeks on click.
 
 ## Hosted copy (phone access)

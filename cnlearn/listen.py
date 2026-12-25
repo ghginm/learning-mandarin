@@ -5,7 +5,9 @@ Optional extra, not part of the study workflow: nothing here writes attempts or 
 Per phrase:  zh-en-zh: original clip → pause → English translation (Windows voice) → clip again → pause
              zh-zh:    original clip → pause → clip again → pause
 The Chinese is always the original speech from the video; only the English hint is synthetic (offline SAPI voice).
-Phrases follow the video order. A track is rebuilt only when its inputs change (e.g. extra phrases opened).
+Phrases follow the video order. A track is rebuilt only when its inputs change (clips, translations, phrase set).
+The PC also builds the tracks of prepared modules in advance (`prebuild`): the hosted copy has no English voice, so
+the track must already be there when the module is finished on the site.
 """
 from __future__ import annotations
 
@@ -40,16 +42,17 @@ def modules(con) -> list[dict]:
         ORDER BY m.seq""")
 
 
-def items(con, module_id: int) -> list[dict]:
-    """Phrases of one finished module in video order (core and opened extra phrases)."""
+def items(con, module_id: int, unfinished: bool = False) -> list[dict]:
+    """Phrases of one module in video order (core and extra: a finished pass opens both). Empty for a module without
+    a finished pass, unless `unfinished` (building in advance)."""
     rows = db.rows(con, """
         SELECT e.id, e.hanzi, e.pinyin, e.meaning_en, e.meaning_ru, e.status, c.audio_path
         FROM module_items mi
         JOIN expressions e ON e.id = mi.expression_id
         JOIN clips c ON c.id = mi.clip_id
         WHERE mi.module_id = ? AND c.audio_path IS NOT NULL
-          AND mi.module_id IN (SELECT module_id FROM attempts WHERE finished_at IS NOT NULL)
-        ORDER BY mi.tier, mi.position""", (module_id,))
+          AND (? OR mi.module_id IN (SELECT module_id FROM attempts WHERE finished_at IS NOT NULL))
+        ORDER BY mi.tier, mi.position""", (module_id, int(unfinished)))
     seen, out = set(), []
     for r in rows:
         if r["id"] in seen or not (config.DATA / r["audio_path"]).exists():
@@ -97,17 +100,19 @@ def _clean_meaning(text: str) -> str:
 
 
 def _key(its: list[dict], mode: str) -> str:
-    h = hashlib.sha1(f"v3:{mode}".encode())
+    # no expression status here: it changes when a module is started and would make a track built in advance stale
+    h = hashlib.sha1(f"v4:{mode}".encode())
     for it in its:
         p = config.DATA / it["audio_path"]
-        h.update(f"{it['id']}:{it['status']}:{it['meaning_en']}:{p.stat().st_size}:{int(p.stat().st_mtime)}".encode())
+        h.update(f"{it['id']}:{it['meaning_en']}:{p.stat().st_size}:{int(p.stat().st_mtime)}".encode())
     return h.hexdigest()[:12]
 
 
-def track(con, module_id: int, mode: str = "zh-en-zh", rebuild: bool = False) -> dict | None:
+def track(con, module_id: int, mode: str = "zh-en-zh", rebuild: bool = False,
+          unfinished: bool = False) -> dict | None:
     """Build (if needed) and describe one module's track: {"mp3": Path, "items": [...with t0/t1], "minutes"}."""
     mode = mode if mode in MODES else MODES[0]
-    its = items(con, module_id)
+    its = items(con, module_id, unfinished)
     if not its:
         return None
     OUT.mkdir(parents=True, exist_ok=True)
@@ -154,3 +159,15 @@ def track(con, module_id: int, mode: str = "zh-en-zh", rebuild: bool = False) ->
          "n_phrases": len(listing)}
     meta.write_text(json.dumps(m, ensure_ascii=False), encoding="utf-8")
     return {**m, "mp3": mp3}
+
+
+def prebuild(con, log=print) -> None:
+    """PC, before sending files to the hosted copy: both tracks of finished modules, and the track with English hints
+    of every other prepared module. One failed track doesn't stop the rest."""
+    done = {m["id"] for m in modules(con)}
+    for r in db.rows(con, "SELECT id FROM modules ORDER BY seq"):
+        for mode in MODES if r["id"] in done else MODES[:1]:
+            try:
+                track(con, r["id"], mode, unfinished=True)
+            except Exception as e:
+                log(f"[listen] module {r['id']} {mode} skipped: {e}")

@@ -285,9 +285,7 @@ def _pc_jobs(con, log=print, prepare: int = 0) -> None:
     except Exception as e:
         log(f"[anki] skipped: {e}")
     try:
-        for m in listen.modules(con):
-            for mode in listen.MODES:
-                listen.track(con, m["id"], mode)
+        listen.prebuild(con, log)
     except Exception as e:
         log(f"[listen] skipped: {e}")
 
