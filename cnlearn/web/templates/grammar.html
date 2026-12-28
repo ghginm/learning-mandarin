@@ -1,5 +1,6 @@
 {% extends "base.html" %}
 {% block content %}
+{% import "_schemes.html" as sch with context %}
 <p class="crumbs small"><a href="/extra">{{ T("Доп. занятия", "Extras") }}</a> ›</p>
 <h1>{{ T("Карта грамматики", "Grammar map") }}</h1>
 <p class="muted">{{ T("Грамматические конструкции, сгруппированные по темам. У каждой — короткое объяснение, образцовый пример и ваши собственные фразы из модулей, где эта конструкция встретилась. Заучивать правила сейчас не нужно: откройте конструкцию, когда она попалась в модуле, и посмотрите, как она устроена.", "Grammar constructions grouped by topic. Each has a short explanation, a model example and your own phrases from the modules where it appeared. No need to memorise rules now: open a construction when you meet it in a module and see how it works.") }}</p>
@@ -14,6 +15,7 @@
 <section class="gm-block" id="b-{{ b.key }}">
   <h2>{{ b.title }} <span class="muted small">{{ b.n_met }}/{{ b.cons|length }}</span></h2>
   <p class="muted gm-intro">{{ b.intro }}</p>
+  {% for s in b.schemes %}{{ sch.scheme(s) }}{% endfor %}
   <div class="gm">
     {% for g in b.cons %}
     <details class="gm-row{{ ' none' if not g.met and not g.my_note }}" id="g-{{ g.id }}">
@@ -75,8 +77,8 @@
   document.querySelectorAll('.gm-play').forEach(b => b.addEventListener('click', e => {
     e.preventDefault(); a.src = b.dataset.src; a.play();
   }));
-  // a link to #g-<id> opens that construction
-  const open = () => { const d = location.hash.startsWith('#g-') && document.querySelector(location.hash); if (d) d.open = true; };
+  // a link to #g-<id> / #sch-<id> opens that construction or picture scheme
+  const open = () => { const d = /^#(g|sch)-/.test(location.hash) && document.querySelector(location.hash); if (d) { d.open = true; d.scrollIntoView(); } };
   window.addEventListener('hashchange', open); open();
 })();
 </script>

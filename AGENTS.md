@@ -80,10 +80,12 @@ All commands: `cn <command>` (`cn.cmd` in the project root; `cn.exe` in the venv
 | Current conversation prompt | `cn prompt` |
 | Add English texts to modules (EN mode) | `cn translate [video_id] [--force]` |
 | Add second-wave phrases to built modules | `cn extras [video_id] [--force]` (part of `cn prepare` for new ones) |
+| Add the third wave to built modules | `cn extras --third [ids]`, then `cn remote sync --rebuild <ids>` |
 | Tag expressions with grammar constructions | `cn grammar [--force]` (runs after `cn prepare` too) |
 | Prepare words for reading practice and word counters | `cn words [--force]` (runs after `cn prepare` too) |
 | Read the author's vocabulary slides + key-word coverage | `cn slides [video_id] [--force]` (part of `cn prepare`) |
 | Hosted copy: sync / code update / one-time setup | `cn remote sync [--prepare N] [--prefer remote\|local]` / `cn remote deploy` / `cn remote setup` |
+| Copy the site's DB to the PC / bring a copy back | `cn remote backup` / `cn remote restore [file] [--pc-only]` |
 
 The same operations are available in the dashboard → Library (run as background jobs; the log is shown on the job
 page).
@@ -96,6 +98,8 @@ page).
    Attached `.srt/.vtt` provide timings; `.txt` is a reference text for correcting ASR errors.
 3. **Segmentation:** sentences by punctuation and pauses + clauses by commas. A pause boundary is allowed only
    between jieba words and not after function words (在/把/的…): slow speakers pause inside words (卫…生间).
+   Borders of Whisper's segments also end a clause: in many videos it writes no punctuation and stretches words over
+   the pauses, so these borders are the only trace of where a phrase ends.
    Candidates with a dangling tail ("…，我", "…这是"), stutters ("我，我…") and bare subordinate clauses are
    penalised.
 4. **Candidate scoring** (`candidates.py`): length 2–8 s, ASR confidence, pauses around (clean boundaries), word
@@ -120,6 +124,11 @@ page).
    `selection.json → extra_items`, built as `module_items.tier = 2`. They open after the module's first finished
    pass (`study.ITEM_OPEN`, `unlock_extras`): shown on the module page under "More phrases from this video", marked
    met, Anki cards activated — repeat passes bring new material instead of only the same core phrases.
+5b. **Third wave** (`enrich.select_extras(third=True)`, `pipeline.add_third`): everything useful the first two waves
+   left, up to about one phrase per minute of video (10–20, no minimum), stored as `selection.json → third_items`,
+   `module_items.tier = 3`. Opens after the second finished pass; listening and repeating only, **no Anki card unless
+   the learner presses "to Anki"** (`expressions.anki_wanted`, card made at the next sync; `anki.WANTS_CARD`).
+   For built modules: `cn extras --third 15,16` (writes selection.json only) → review → `cn remote sync --rebuild 15,16`.
 6. **Boundary check** (`asr.refine_items`): every clip is recognised again and compared by syllables (toneless);
    a cut syllable widens the boundary, a neighbour's syllable that crept in narrows it. Similarity < 0.5 →
    re-check with ±1.5 s of context (guards against Whisper hallucinations on short clips); if still not heard,
@@ -179,6 +188,9 @@ Unsuitable videos: status `skipped` (button in the library). Record the decision
 - **Attempts** (`attempts`): mode `first | second | third | review`, steps (`attempt_steps`: watch, listen, shadow,
   anki, speak; time in seconds), self-rating (`unclear | partial | mostly | comfortable`), "understood by ear"
   marks per clip (`clip_checks`).
+- **Phrase order** (`study.practice_order`): the first pass lists phrases in video order; on repeat passes listening
+  and shadowing are shuffled (the learner shouldn't get used to the order), each step differently, stable within an
+  attempt. Phrases opened since the last finished pass stay a separate block at the end, later they are mixed in.
 - **Expression status:** `new` (not studied) → `introduced` (module started) → `learning` (has Anki reviews)
   → `familiar` (Anki interval ≥ 21 days). A card existing doesn't make an expression learned.
 - **Recommendations** (`study.recommend`): continue what was started → repeat if "almost nothing understood" →
@@ -224,6 +236,11 @@ Unsuitable videos: status `skipped` (button in the library). Record the decision
   words highlighted (`expressions.grammar_marks`, returned by the tagger). When adding a construction to `CATALOGUE`,
   put it into a block, run `cn grammar --notes`, re-tag with `cn grammar --force` (tags are not history, re-tagging
   is safe; on the hosted setup do it between two `cn remote sync` runs).
+- **Picture schemes** (`schemes.py`, drawings in `templates/_schemes.html`): drawings inside a grammar map block that compare
+  easily confused forms (first one: `#sch-where`, 上/下/旁边/里/外 and 有 vs 在). Added only when it compares 2–6 variants, the
+  difference is visible in a drawing and the learner's phrases illustrate it — never a picture for a single word, and
+  only at the learner's request. Phrases are matched by patterns among tagged expressions; matching phrases on the
+  module page link to the scheme next to the translation. After changing app.css/app.js raise `?v=` in base.html.
 - **Background listening** (`listen.py`, page `/listen`): optional extra, not part of the workflow and not
   recorded anywhere. One looping MP3 per finished module (the learner picks the track, listed in study order;
   a long all-in-one track was rejected): original clip → 2 s pause → English translation (offline Windows SAPI
@@ -252,7 +269,9 @@ modules on the PC, always finish with `cn remote sync`; after code changes, `cn 
 `cn remote anki` (meant for a Windows scheduled task every 10 min, run with `pythonw`; log in
 `%LOCALAPPDATA%\cnlearn\logs\remote-anki.log`) switches on the Anki cards of modules started on the site and
 syncs AnkiWeb, without a maintenance window. The server's DB runs in WAL mode (its disk is slow: ~0.2 s per fsync);
-`push_db` therefore writes through the SQLite backup API instead of replacing the file. The systemd unit sets
+`push_db` therefore writes through the SQLite backup API instead of replacing the file. `cn remote backup` (hourly Windows task "cnlearn remote backup", log
+`remote-backup.log`) saves the server's DB and settings to `data/backups/server/`; recovery steps are in README. A sync
+refuses to take an empty DB from a new server. The systemd unit sets
 `TZ` from `[server] timezone` (`cn remote deploy --unit` rewrites it); requests slower than 1.5 s are logged as
 `[slow]` in `journalctl -u cnlearn`. A share link `/guest/<[server] guest_key>` opens the site **view-only** for
 someone else (cookie for 30 days, a banner on every page, every non-GET request except /login and /lang is
@@ -307,3 +326,7 @@ block and proxied AAAA record) on which the same app is always view-only for eve
 - Reading practice: speech stays ahead of writing, so characters are attached only to words already known by ear, in
   short optional sittings outside Anki (a new card type would have grown the daily queue). Character families
   (手机/手表/手套) are postponed until ~100+ phrases are known, and then only with words the learner knows.
+- Third wave and segment borders: the learner noticed useful phrases being missed. Cause: with Whisper output without
+  punctuation, 333 of 380 phrase borders of one video were ignored, giving ~55 glued candidates instead of ~500. The
+  amount of material grows with each pass (≈10 → +7 → everything useful left) instead of a heavier first pass; the third
+  wave stays out of Anki by default so the daily queue doesn't grow.

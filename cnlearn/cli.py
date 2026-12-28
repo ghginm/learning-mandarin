@@ -105,8 +105,55 @@ def cmd_verify(a):
         anki.sync_notes(con, mid)
 
 
+def cmd_third(a):
+    """Third wave: cut the transcripts again, choose what the first two waves left, check it against the audio. Only
+    writes selection.json; `cn remote sync --rebuild <ids>` (or `cn build <id>`) puts it into the modules."""
+    from concurrent.futures import ThreadPoolExecutor
+    from . import build, pipeline, enrich, slides, sources
+    con = _con()
+    ids = [int(x) for x in (a.video_id or "").split(",") if x]
+    todo = []
+    for v in db.rows(con, "SELECT * FROM videos WHERE status='built' ORDER BY sort_key"):
+        if ids and v["id"] not in ids:
+            continue
+        path = build.selection_path(v["key"])
+        sel = json.loads(path.read_text(encoding="utf-8"))
+        if sel.get("third_items") and not a.force:
+            print(f"{v['title']}: has a third wave, skipped (--force to redo)")
+            continue
+        tr = json.loads(pipeline.transcript_path(v).read_text(encoding="utf-8"))
+        cj = pipeline.rescore(con, v, tr)
+        print(f"{v['title']}: {len(cj)} candidates")
+        todo.append((v, path, sel, tr, cj))
+
+    def choose(t):
+        v, _, sel, tr, cj = t
+        c = db.connect()
+        try:
+            return enrich.select_extras(c, v, tr, cj, sel, vocab=slides.load(v), third=True)
+        except Exception as e:
+            print(f"{v['title']}: selection failed: {e}")
+            return None
+        finally:
+            c.close()
+    with ThreadPoolExecutor(3) as ex:  # Claude calls in parallel; the audio check below needs the GPU: one by one
+        chosen = list(ex.map(choose, todo))
+    done = []
+    for (v, path, sel, tr, cj), items in zip(todo, chosen):
+        if items is None:
+            continue
+        print(f"=== {v['title']}")
+        if pipeline.add_third(con, v, tr, cj, sel, sources.media_file(v), chosen=items):
+            path.write_text(json.dumps(sel, ensure_ascii=False, indent=1), encoding="utf-8")
+            done.append(str(v["id"]))
+    if done:
+        print("review selection.json, then: cn remote sync --rebuild " + ",".join(done))
+
+
 def cmd_extras(a):
     """Add second-wave phrases (open after the first pass) to built modules that don't have them yet."""
+    if a.third:
+        return cmd_third(a)
     from . import anki, build, enrich, grammar, pipeline, sources
     con = _con()
     vids = db.rows(con, "SELECT * FROM videos WHERE status='built'" + (" AND id=?" if a.video_id else "")
@@ -294,8 +341,24 @@ def cmd_remote(a):
             except Exception as e:
                 log(f"[anki] light sync failed: {e}")
                 raise
+        elif a.action == "backup":  # hourly scheduled task (pythonw) → log to a file
+            logf = config.LOCAL / "logs" / "remote-backup.log"
+            logf.parent.mkdir(parents=True, exist_ok=True)
+
+            def blog(msg):
+                print(msg)
+                with logf.open("a", encoding="utf-8") as f:
+                    f.write(f"{db.now()} {msg}\n")
+            try:
+                remote.backup(log=blog)
+            except Exception as e:
+                blog(f"[backup] failed: {e}")
+                raise
+        elif a.action == "restore":
+            remote.restore(a.file or "", pc_only=a.pc_only)
         elif a.action == "sync":
-            remote.sync(prepare=a.prepare, prefer=a.prefer or "")
+            remote.sync(prepare=a.prepare, prefer=a.prefer or "",
+                        rebuild=[int(x) for x in (a.rebuild or "").split(",") if x])
         elif a.action == "status":
             print("server DB hash:", remote.remote_hash(), "| PC DB hash:", remote.db_hash(),
                   "| last sync:", remote._state())
@@ -380,6 +443,7 @@ def main(argv=None):
     s = sub.add_parser("extras", help="add second-wave phrases (open after the 1st pass) to built modules")
     s.add_argument("video_id", nargs="?"); s.add_argument("--force", action="store_true")
     s.add_argument("--keywords", action="store_true", help="keep existing extras, add phrases for missing slide key words")
+    s.add_argument("--third", action="store_true", help="third wave (after the 2nd pass); video_id may be a list: 15,16")
     s.set_defaults(f=cmd_extras)
     s = sub.add_parser("slides", help="read the author's vocabulary slides and show key-word coverage")
     s.add_argument("video_id", nargs="?"); s.add_argument("--force", action="store_true"); s.set_defaults(f=cmd_slides)
@@ -414,10 +478,13 @@ def main(argv=None):
     s.add_argument("--port", type=int); s.add_argument("--reload", action="store_true")
     s.set_defaults(f=cmd_serve)
 
-    s = sub.add_parser("remote", help="hosted copy: setup | deploy [--unit] | sync [--prepare N] [--prefer remote|local] | status | anki")
-    s.add_argument("action", choices=["setup", "deploy", "sync", "status", "anki"])
+    s = sub.add_parser("remote", help="hosted copy: setup | deploy [--unit] | sync [--prepare N] [--prefer remote|local] | status | anki | backup | restore [FILE] [--pc-only]")
+    s.add_argument("action", choices=["setup", "deploy", "sync", "status", "anki", "backup", "restore"])
+    s.add_argument("file", nargs="?", help="restore: a saved .db (default: the newest copy of the server's)")
+    s.add_argument("--pc-only", action="store_true", help="restore: only the PC's database, don't touch the server")
     s.add_argument("--unit", action="store_true", help="deploy: also rewrite the systemd unit")
     s.add_argument("--prepare", type=int, default=0, help="sync: also prepare the next N modules")
+    s.add_argument("--rebuild", help="sync: also rebuild modules from selection.json (video ids: 15,16)")
     s.add_argument("--prefer", choices=["remote", "local"], help="sync: which side wins if both changed")
     s.add_argument("--password", help="setup: site password (default: generated)")
     s.set_defaults(f=cmd_remote)

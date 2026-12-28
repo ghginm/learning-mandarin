@@ -191,6 +191,13 @@ def _hash(fields: dict, media_files) -> str:
     return h.hexdigest()
 
 
+# Third-wave phrases (tier 3) get a card only when the learner asks for it, so the daily queue doesn't grow by itself.
+# SQL condition on `expressions e`: has (or should have) a card.
+WANTS_CARD = ("(COALESCE(e.anki_wanted, 0) = 1 "
+              "OR EXISTS (SELECT 1 FROM module_items t WHERE t.expression_id = e.id AND t.tier <= 2) "
+              "OR EXISTS (SELECT 1 FROM anki_notes n WHERE n.expression_id = e.id))")
+
+
 def _module_started(con, ex: dict) -> bool:
     """The expression is open in some module: core phrase of a started module, or extra of a passed one."""
     from .study import ITEM_OPEN
@@ -226,7 +233,7 @@ def sync_notes(con, module_id: int | None = None, log=print) -> dict:
         build.prune_unused(con)
         con.commit()
     q = ("SELECT DISTINCT e.* FROM expressions e JOIN module_items mi ON mi.expression_id=e.id"
-         + (" WHERE mi.module_id=?" if module_id else "") + " ORDER BY e.id")
+         + f" WHERE {WANTS_CARD}" + (" AND mi.module_id=?" if module_id else "") + " ORDER BY e.id")
     exprs = db.rows(con, q, (module_id,) if module_id else ())
     stats = {"added": 0, "updated": 0, "unchanged": 0, "linked": 0}
     suspend_new = config.get("anki", "suspend_until_started")
@@ -303,7 +310,8 @@ def activate_module(con, module_id: int) -> int:
 
 def module_card_state(con, module_id: int) -> dict:
     """Counts for the dashboard (works offline from the DB; live numbers when Anki is running)."""
-    total = con.execute("SELECT COUNT(*) FROM module_items WHERE module_id=?", (module_id,)).fetchone()[0]
+    total = con.execute("SELECT COUNT(*) FROM module_items mi JOIN expressions e ON e.id=mi.expression_id "
+                        f"WHERE mi.module_id=? AND {WANTS_CARD}", (module_id,)).fetchone()[0]
     recs = db.rows(con, "SELECT an.* FROM anki_notes an JOIN module_items mi ON mi.expression_id=an.expression_id "
                         "WHERE mi.module_id=?", (module_id,))
     return {"total": total, "synced": len(recs), "active": sum(r["activated"] for r in recs),

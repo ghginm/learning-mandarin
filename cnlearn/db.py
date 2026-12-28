@@ -262,6 +262,7 @@ COLUMNS = [
     ("expressions", "note_en", "TEXT"),     # English version of `note` (dashboard EN mode)
     ("expressions", "grammar", "TEXT"),     # JSON list of grammar.CATALOGUE ids used by the expression
     ("module_items", "tier", "INTEGER NOT NULL DEFAULT 1"),  # 1 = core phrase, 2 = extra (opens after 1st pass)
+    ("expressions", "anki_wanted", "INTEGER"),  # 1 = the learner asked for a card of a third-wave phrase (tier 3)
     ("my_phrases", "pending", "INTEGER NOT NULL DEFAULT 0"),  # 1 = added without Claude, to be sorted on the PC
     ("phrase_sets", "note", "TEXT"),
     ("words", "unit", "INTEGER"),           # 1 = a real word, 0 = a chunk cut by segmentation (reading.annotate)

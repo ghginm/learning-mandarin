@@ -128,4 +128,17 @@ Full list: `cn --help` and `AGENTS.md`.
   transcripts, database backups. Keep the project folder in a synced folder (e.g. Google Drive) for a backup.
 - `%LOCALAPPDATA%\cnlearn\`: Python environment, downloaded videos, speech-recognition models, logs.
 
+### Hosted copy: backup and recovery
+
+The site's database is the main copy of the progress. `cn remote backup` saves it to `data/backups/server/` (skipped
+when nothing changed; all copies of the last 7 days, then one per day for 60 days, then one per month), together with
+the server's settings. Run it hourly with Windows Task Scheduler: program `%LOCALAPPDATA%\cnlearn\venv\Scripts\pythonw.exe`,
+arguments `-m cnlearn.cli remote backup`, start in the project folder. Clips, tracks and module files are always on the PC.
+
+- **Bad data, server alive:** `cn remote restore` (newest copy) or `cn remote restore <file.db>`.
+- **Server lost:** new Ubuntu server with the same ssh alias → `cn remote setup` → `cn remote restore` → install Caddy with
+  the saved `data/backups/server/Caddyfile` → point the DNS records to the new address.
+- **PC lost:** get the project folder from Google Drive, install as in the setup section, `cn remote sync`.
+- **Study on the PC alone:** `cn remote restore --pc-only`, then `cn open --local`.
+
 Clips and frames are cut from third-party videos for personal study only; don't publish them.

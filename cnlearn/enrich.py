@@ -416,50 +416,82 @@ CANDIDATES (id [clip length] ×times-in-video text | new words):
 """
 
 
+THIRD_TASK = """You are adding a THIRD WAVE of phrases: they open on the third pass through the same video, only for listening and repeating
+(no flashcards). The aim is that no useful phrase of the video is missed.
+
+Video: "{title}" ({author}).
+
+TASK: go through the whole transcript and choose EVERY remaining candidate that is worth knowing, up to {n_hi}. There is no
+minimum: a video whose useful phrases are already taken gives 3–5, a rich one {n_hi}. Don't pad with weak ones.
+Worth knowing:
+1. sentences the learner could say or hear in everyday life: actions, states, wishes, questions, offers, short
+   dialogue lines, reactions (你想喝这个吗？, 放回去, 早餐已经准备好了, 我感觉到有一点热);
+2. reusable constructions (一边…一边…, 不够, 已经…了, 需要…, V一下…);
+3. a different situation or verb for words that are already known.
+Not worth it: "这是X / 这个是X" naming of a thing (unless X is a very common word no phrase has yet; at most 2),
+counting, and variants of a phrase the learner already has with only the noun changed.
+"""
+
+
+def third_wave_size(video: dict) -> int:
+    """Upper limit of the third wave: about one phrase per minute of video, 10–20."""
+    return max(10, min(20, round((video.get("duration") or 600) / 60)))
+
+
 def _overlaps(a: str, b: str) -> bool:
     return bool(a and b) and (a in b or b in a)
 
 
 def select_extras(con, video: dict, tr: dict, cands: list[dict], sel: dict, log=print,
-                  vocab: dict | None = None, topup: bool = False) -> list[dict]:
+                  vocab: dict | None = None, topup: bool = False, third: bool = False) -> list[dict]:
     """Second-wave phrases for a module (not yet refined against the audio).
+    third: the third wave instead (everything useful that the first two left).
     topup: keep the existing extras and only look for phrases with key slide words no phrase uses yet (1–3)."""
     if not config.get("llm", "enabled"):
         return []
     by_id = {c["id"]: c for c in cands}
     words, exprs = known_lists(con, video.get("id"))
-    core = [it["hanzi"] for it in sel["items"] + (sel.get("extra_items") or [] if topup else [])]
+    core = [it["hanzi"] for it in sel["items"] + (sel.get("extra_items") or [] if topup or third else [])]
     if topup:
         spoken = "".join(s["text"] for s in tr["segments"])
         if not missing_key_words(vocab, core, spoken):
             return []
         cands = [c for c in cands if any(w["hanzi"] in c["text"] for w in missing_key_words(vocab, core))]
     taken = {textutil.norm(h) for h in core} | {textutil.norm(e) for e in exprs}
-    used_ids = {it.get("candidate_id") for it in sel["items"] + (sel.get("extra_items") or [])}
-    pool = promote([c for c in cands if c["id"] not in used_ids
-                    and not any(_overlaps(textutil.norm(c["text"]), t) for t in taken if len(t) >= 2)], vocab, 150)
+
+    def repeats(k: str) -> bool:
+        if third:  # a longer sentence that merely contains a known short one is new material
+            return any(k in t or (t in k and len(k) - len(t) <= 2) for t in taken if len(t) >= 2)
+        return any(_overlaps(k, t) for t in taken if len(t) >= 2)
+    pool = promote([c for c in cands if not repeats(textutil.norm(c["text"]))], vocab, 400 if third else 150)
     if not pool:
         return []
     lines = [f"[{_fmt_t(s['start'])}] {s['text']}" for s in tr["segments"]]
     cl = [f"{c['id']} [{c['clip_end'] - c['clip_start']:.1f}s] ×{c['count']} {c['text']}"
           + (f" | new: {' '.join(c['new_words'])}" if c.get("new_words") else "") for c in pool]
-    prompt = EXTRA_INSTRUCTIONS.format(
+    template, size = EXTRA_INSTRUCTIONS, {"n_lo": 5, "n_mid": 6, "n_hi": 8}
+    if third:
+        head, rest = template.split("You are adding a SECOND WAVE", 1)[0], template.split("{slides}Must NOT", 1)[1]
+        template = (head + THIRD_TASK + "Learner: native {native} speaker, reads English; level: {level}.\n{slides}Must NOT"
+                    + rest.replace("at most 2 phrases best for shadowing", "at most 5 phrases best for shadowing"))
+        size = {"n_hi": third_wave_size(video)}
+    prompt = template.format(
         native=config.get("learner", "native_language") or "English", level=config.get("learner", "level"),
         title=video.get("title") or "", author=video.get("author") or "",
-        **({"n_lo": 0, "n_mid": 2, "n_hi": 3} if topup else {"n_lo": 5, "n_mid": 6, "n_hi": 8}),
+        **({"n_lo": 0, "n_mid": 2, "n_hi": 3} if topup else size),
         core="\n".join(f"- {h}" for h in core), known_exprs="、".join(exprs[-250:]) or "(none)",
         known_words="、".join(words[:600]) or "(none)", transcript="\n".join(lines)[:20000], candidates="\n".join(cl),
         slides=slides_block(vocab, covered=core, only=topup))
-    log(f"[extras] asking Claude for extra phrases from {len(pool)} candidates…")
+    log(f"[extras] asking Claude for {'third-wave' if third else 'extra'} phrases from {len(pool)} candidates…")
     res = call_claude(prompt, EXTRA_SCHEMA)
     items = _items_from(res.get("expressions") or [], by_id, tr, log=log)
     # final guard against near-duplicates (also among the extras themselves)
     out = []
     for it in items:
         k = textutil.norm(it["hanzi"])
-        if any(_overlaps(k, t) for t in taken if len(t) >= 3):
+        if repeats(k):
             log(f"[extras] skipped near-duplicate: {it['hanzi']}")
             continue
         taken.add(k)
         out.append(it)
-    return out[:3 if topup else 8]
+    return out[:3 if topup else size["n_hi"]]

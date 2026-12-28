@@ -126,6 +126,14 @@
       return;
     }
 
+    // third-wave phrase: ask for an Anki card
+    if (t.classList.contains('want')) {
+      e.preventDefault();
+      t.classList.toggle('on');
+      post('/api/ankiwant', { expression_id: t.closest('.clip').dataset.expr, on: t.classList.contains('on') ? 1 : 0 });
+      return;
+    }
+
     // record yourself (shadowing)
     if (t.classList.contains('rec')) {
       e.preventDefault();

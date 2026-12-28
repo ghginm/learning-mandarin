@@ -167,6 +167,8 @@ a.row:hover { text-decoration: none; border-color: #cfc6b8; }
 .tick { border: 1px solid var(--line); background: #fff; border-radius: 20px; padding: 2px 12px; font: inherit; font-size: 13px; cursor: pointer; }
 .tick.on { background: var(--jade); border-color: var(--jade); color: #fff; }
 .tick.no.on { background: var(--amber); border-color: var(--amber); }
+.want { border: 1px solid var(--line); background: #fff; border-radius: 20px; padding: 2px 12px; font: inherit; font-size: 13px; cursor: pointer; margin-left: auto; }
+.want.on { background: var(--jade); border-color: var(--jade); color: #fff; }
 .shadows { display: grid; gap: 12px; }
 .shadow-item { border: 1px solid var(--line); border-radius: 12px; padding: 14px 16px; background: #fff; }
 .shadow-item .hz { font-size: 28px; }
@@ -390,3 +392,24 @@ html[lang=zh] body { font-family: var(--zh), system-ui, sans-serif; }
 @media (max-width: 700px) { .rd-btns { flex-wrap: nowrap; } }
 .rd-row { display: flex; flex-wrap: wrap; justify-content: center; gap: 6px 22px; }
 .rd-row mark { background: #fde7a9; color: inherit; border-radius: 6px; padding: 0 8px; box-shadow: inset 0 -3px 0 #e8b93c; }
+
+/* picture schemes on the grammar map */
+.sch { background: var(--card); border: 1px solid var(--line); border-radius: var(--radius); padding: 0 16px; margin: 10px 0; scroll-margin-top: 76px; }
+.sch > summary { cursor: pointer; font-weight: 600; padding: 12px 0; }
+.sch-row { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 14px; }
+.sch-row.two { grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); }
+.sch-panel { text-align: center; min-width: 0; }
+.sch-panel svg { width: 100%; max-width: 220px; height: auto; display: block; margin: 0 auto 4px; }
+.sch-panel .gm-ex { text-align: left; }
+.sch-w { fill: #b08d6b; } .sch-b { fill: var(--jade); }
+.sch-room { fill: none; stroke: #b08d6b; stroke-width: 9; }
+.sch-floor { stroke: var(--muted); stroke-width: 1; opacity: .5; }
+.sch-num { fill: #fff; font: 600 13px sans-serif; text-anchor: middle; }
+.sch-place { color: #8a6540; } .sch-thing { color: var(--jade); }
+.sch-formula { margin-top: 4px; font-weight: 600; }
+.sch-ahead { margin: 6px 0 0; }
+.sch-answer { background: var(--jade-soft); border-radius: 10px; padding: 8px 12px; margin: 8px auto; max-width: 300px; }
+.sch-tips { display: grid; grid-template-columns: max-content 1fr; gap: 6px 14px; align-items: baseline; background: #f7f2e9; border-radius: 10px; padding: 10px 14px; margin: 14px 0; }
+.sch-tips dt { color: var(--muted); font-size: 13.5px; } .sch-tips dd { margin: 0; }
+.sch-drop { color: var(--red); opacity: .75; }
+@media (max-width: 520px) { .sch-row { grid-template-columns: 1fr 1fr; } .sch-row.two { grid-template-columns: 1fr; } }

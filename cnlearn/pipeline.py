@@ -66,6 +66,47 @@ def add_extras(con, video: dict, tr: dict, cands: list[dict], sel: dict, media_p
     return len(extras)
 
 
+def add_third(con, video: dict, tr: dict, cands: list[dict], sel: dict, media_path, log=print,
+              chosen: list[dict] | None = None) -> int:
+    """Third-wave phrases (open after the second pass, no Anki cards unless asked for): everything useful that is
+    left in the video. chosen: already selected, only the audio check remains."""
+    if chosen is None:
+        try:
+            chosen = enrich.select_extras(con, video, tr, cands, sel, log=log, vocab=slides.load(video), third=True)
+        except Exception as e:
+            log(f"[third] skipped: {e}")
+            return 0
+    asr.refine_items(media_path, chosen, log=log)
+    keep = [i for i in chosen if i["verify"]["sim"] >= 0.6]
+    for it in chosen:
+        if it not in keep:
+            log(f"[verify] dropped (audio doesn't match text): {it['hanzi']}")
+    sel["third_items"] = keep
+    log(f"[third] {len(keep)} phrases: {' / '.join(i['hanzi'] for i in keep)}")
+    return len(keep)
+
+
+def rescore(con, video: dict, tr: dict) -> list[dict]:
+    """Cut the transcript into candidates again (after a change of the segmentation) and save them."""
+    kw, ke = enrich.known_lists(con, video["id"])
+    cj = candidates.to_json(candidates.score(candidates.segment(tr), set(kw), {textutil.norm(e) for e in ke}))
+    path = config.PREPARED / sources.safe_key(video["key"]) / "candidates.json"
+    path.write_text(json.dumps(cj, ensure_ascii=False, indent=1), encoding="utf-8")
+    return cj
+
+
+def rebuild(con, video_ids: list[int], log=print) -> None:
+    """Build modules from their edited selection.json + the annotations that `prepare` adds."""
+    from . import grammar, reading
+    for vid in video_ids:
+        log(f"[build] module {build.build(con, vid)} rebuilt")
+    for name, fn in (("grammar", grammar.tag), ("words", reading.annotate)):
+        try:
+            fn(con, log=log)
+        except Exception as e:  # not essential: `cn grammar` / `cn words` fill the gaps later
+            log(f"[{name}] skipped: {e}")
+
+
 def prepare(con, video_id: int, log=print, force_asr: bool = False, reselect: bool = False,
             sync_anki: bool = True) -> int:
     video = db.row(con, "SELECT * FROM videos WHERE id=?", (video_id,))
@@ -105,6 +146,7 @@ def prepare(con, video_id: int, log=print, force_asr: bool = False, reselect: bo
                 sel["items"].remove(it)
                 log(f"[verify] dropped (audio doesn't match text): {it['hanzi']}")
             add_extras(con, video, tr, cj, sel, media_path, log)
+            add_third(con, video, tr, cj, sel, media_path, log)
             sel_path.write_text(json.dumps(sel, ensure_ascii=False, indent=1), encoding="utf-8")
             log(f"[select] {len(sel['items'])} expressions (llm={sel['llm']}, needs_review={sel['needs_review']})")
         sources.set_status(con, video_id, "selected")

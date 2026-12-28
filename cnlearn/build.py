@@ -78,6 +78,8 @@ def build(con, video_id: int) -> int:
     keep_expr_ids = []
     # core phrases (tier 1) + second-wave phrases that open after the first pass (tier 2)
     tiered = [(1, it) for it in sel["items"]] + [(2, it) for it in sel.get("extra_items") or []]
+    # third wave: opens after the second pass, no Anki cards by default
+    tiered += [(3, it) for it in sel.get("third_items") or []]
     for pos, (tier, it) in enumerate(tiered):
         hanzi = textutil.simplified(it["hanzi"]).strip()
         key = textutil.norm(hanzi)

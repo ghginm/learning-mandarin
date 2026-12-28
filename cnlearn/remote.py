@@ -33,6 +33,7 @@ from pathlib import Path
 
 from . import config, db, media
 
+SERVER_BACKUPS = config.BACKUPS / "server"    # copies of the server's DB and settings (`cn remote backup`)
 STATE = config.DATA / "remote_state.json"   # last synced DB hash (PC side)
 SYNC_DIRS = ("media", "listen")              # whole folders mirrored to the server
 CODE = ("cnlearn", "config.toml", "pyproject.toml")
@@ -202,6 +203,9 @@ def pull_db(log=print) -> None:
         chk.close()
         if ok != "ok":
             raise RemoteError(f"downloaded DB is damaged: {ok}")
+        if not _progress_size(tmp) and config.DB_PATH.exists() and _progress_size(config.DB_PATH):
+            raise RemoteError("the server's database is empty (a new or reset server?), the PC's is not: nothing was "
+                              "overwritten. Run `cn remote restore` to bring the data back to the server")
         db.backup("before-pull")
         # through SQLite, not a file swap: the local dashboard may hold the DB open (Windows locks it)
         src, dst = sqlite3.connect(tmp), db.connect()
@@ -222,6 +226,108 @@ def push_db(log=print) -> None:
             "s = sqlite3.connect('data/learn.db.new'); d = db.connect()\n"
             "s.backup(d); d.close(); s.close(); os.remove('data/learn.db.new')"), data=raw)
     log(f"[remote] database sent to the server ({len(raw) // 1024} KB)")
+
+
+# ------------------------------------------------------- backup / restore ---
+
+def _progress_size(path: Path) -> int:
+    """Rows of learning history and modules: 0 = a freshly created, empty database."""
+    con = sqlite3.connect(path)
+    try:
+        have = {r[0] for r in con.execute("SELECT name FROM sqlite_master WHERE type='table'")}
+        return sum(con.execute(f"SELECT COUNT(*) FROM {t}").fetchone()[0]
+                   for t in ("modules", "attempts", "my_phrases") if t in have)
+    finally:
+        con.close()
+
+
+def _check_db(path: Path) -> None:
+    con = sqlite3.connect(path)
+    try:
+        ok = con.execute("PRAGMA integrity_check").fetchone()[0]
+    except sqlite3.DatabaseError as e:
+        ok = str(e)
+    finally:
+        con.close()
+    if ok != "ok":
+        raise RemoteError(f"{path.name} is damaged: {ok}")
+    if not _progress_size(path):
+        raise RemoteError(f"{path.name} is an empty database")
+
+
+def server_backups() -> list[Path]:
+    return sorted(SERVER_BACKUPS.glob("server-*.db"))
+
+
+def backups_to_drop(names: list[str], today: str) -> list[str]:
+    """Retention (names are server-YYYYMMDD-HHMMSS.db): everything of the last 7 days, then the last copy of each day
+    for 60 days, then the last copy of each month."""
+    from datetime import datetime
+    now, last = datetime.strptime(today, "%Y%m%d"), {}
+    for n in sorted(names):
+        day = n[7:15]
+        age = (now - datetime.strptime(day, "%Y%m%d")).days
+        last[n if age <= 7 else day if age <= 60 else day[:6]] = n
+    return sorted(set(names) - set(last.values()))
+
+
+def backup(log=print) -> Path | None:
+    """Copy the server's DB (and its settings) to the PC. Only reads: no maintenance window, the PC's own DB is not
+    touched. Meant for an hourly scheduled task. Returns the new file, or None if nothing changed."""
+    SERVER_BACKUPS.mkdir(parents=True, exist_ok=True)
+    dest = SERVER_BACKUPS / f"server-{time.strftime('%Y%m%d-%H%M%S')}.db"
+    tmp = SERVER_BACKUPS / "incoming.tmp"
+    tmp.write_bytes(_fetch_db())
+    try:
+        _check_db(tmp)
+        old = server_backups()
+        new = not old or db_hash(old[-1]) != db_hash(tmp)
+        if new:
+            tmp.replace(dest)
+    finally:
+        tmp.unlink(missing_ok=True)
+    # settings that exist only on the server (guest links, web server)
+    for name, cmd in (("server-config.local.toml", f"cat {_rpath('config.local.toml')}"),
+                      ("Caddyfile", "cat /etc/caddy/Caddyfile")):
+        raw = ssh(cmd, check=False)
+        if raw:
+            (SERVER_BACKUPS / name).write_bytes(raw)
+    for n in backups_to_drop([p.name for p in server_backups()], time.strftime("%Y%m%d")):
+        (SERVER_BACKUPS / n).unlink(missing_ok=True)
+    (SERVER_BACKUPS / "last_ok.txt").write_text(db.now(), encoding="utf-8")
+    log(f"[backup] {dest.name} saved" if new else "[backup] nothing changed since the last copy")
+    return dest if new else None
+
+
+def restore(file: str = "", pc_only: bool = False, log=print) -> None:
+    """Bring back a saved DB (default: the newest copy of the server's) on the PC and on the server. Both current
+    databases are backed up first. For a new server run `cn remote setup` before it."""
+    copies = server_backups()
+    src_path = Path(file) if file else (copies[-1] if copies else None)
+    if src_path is None or not src_path.exists():
+        raise RemoteError(f"no backup found: {file or SERVER_BACKUPS}")
+    _check_db(src_path)
+    log(f"[restore] from {src_path}")
+    if config.DB_PATH.exists():
+        db.backup("before-restore")
+    src, dst = sqlite3.connect(src_path), db.connect()
+    src.backup(dst)
+    dst.close()
+    src.close()
+    db.init().close()  # an old copy: add missing tables/columns
+    log("[restore] the PC's database is restored")
+    if pc_only:
+        return
+    push_files(log)
+    maintenance(True)
+    try:
+        ssh(_py("import os\nfrom cnlearn import db\n"
+                "if os.path.exists('data/learn.db'): db.backup('before-restore')"))
+        push_db(log)
+        _save_state(db_hash())
+    finally:
+        maintenance(False)
+    log("[restore] the site is restored")
 
 
 def maintenance(on: bool) -> None:
@@ -264,12 +370,15 @@ def anki_light(log=print) -> int:
     return len(ids)
 
 
-def _pc_jobs(con, log=print, prepare: int = 0) -> None:
+def _pc_jobs(con, log=print, prepare: int = 0, rebuild: list[int] | None = None) -> None:
     from . import anki, listen, myphrases
     try:
         myphrases.regroup_pending(con, log=log)
     except Exception as e:
         log(f"[phrases] skipped: {e}")
+    if rebuild:
+        from . import pipeline
+        pipeline.rebuild(con, rebuild, log=log)
     if prepare:
         from . import pipeline
         pipeline.prepare_next(con, prepare, log=log)
@@ -290,7 +399,8 @@ def _pc_jobs(con, log=print, prepare: int = 0) -> None:
         log(f"[listen] skipped: {e}")
 
 
-def sync(log=print, prepare: int = 0, prefer: str = "") -> None:
+def sync(log=print, prepare: int = 0, prefer: str = "", rebuild: list[int] | None = None) -> None:
+    """rebuild: video ids whose edited selection.json is built on top of the fresh server data."""
     st = _state()
     last, ver = st.get("hash"), st.get("v", 1)  # a state saved by the old code holds a version-1 hash
     local_before = db_hash(version=ver)
@@ -314,7 +424,7 @@ def sync(log=print, prepare: int = 0, prefer: str = "") -> None:
             ssh(f"cp {_rpath('data', 'learn.db')} {_rpath('data', 'backups')}/learn-{time.strftime('%Y%m%d-%H%M%S')}"
                 f"-overwritten-by-pc.db", check=False)
         con = db.init()
-        _pc_jobs(con, log, prepare)
+        _pc_jobs(con, log, prepare, rebuild)
         con.close()
         push_db(log)
         push_files(log)
@@ -357,7 +467,9 @@ def server_config(password: str) -> str:
     p = config.ROOT / "config.local.toml"
     cfg = tomllib.loads(p.read_text(encoding="utf-8")) if p.exists() else {}
     cfg.pop("remote", None)
-    cfg["server"] = {"port": 8770, "role": "remote", "password": password}
+    saved = SERVER_BACKUPS / "server-config.local.toml"  # rebuilding a lost server: keep its guest links
+    old = tomllib.loads(saved.read_text(encoding="utf-8")).get("server", {}) if saved.exists() else {}
+    cfg["server"] = {**{k: v for k, v in old.items() if k.startswith("guest_")}, "port": 8770, "role": "remote", "password": password}
     cfg["llm"] = {**cfg.get("llm", {}), "enabled": False}
     return _toml(cfg)
 

@@ -1,0 +1,42 @@
+{# Drawings of the picture schemes (schemes.py). Colours come from CSS: .sch-w wood/place, .sch-b the thing. #}
+{% macro table() %}<rect class="sch-w" x="35" y="45" width="120" height="11" rx="2"/><rect class="sch-w" x="42" y="56" width="9" height="84"/><rect class="sch-w" x="139" y="56" width="9" height="84"/><line class="sch-floor" x1="8" y1="141" x2="212" y2="141"/>{% endmacro %}
+{% macro chair() %}<g class="sch-b"><rect x="198" y="72" width="6" height="68"/><rect x="170" y="104" width="34" height="7"/><rect x="170" y="104" width="6" height="36"/></g>{% endmacro %}
+{% macro step(x, y, n, cls) %}<circle class="{{ cls }}" cx="{{ x }}" cy="{{ y }}" r="11"/><text class="sch-num" x="{{ x }}" y="{{ y + 4.5 }}">{{ n }}</text>{% endmacro %}
+{% macro pic(name) %}
+<svg viewBox="0 0 220 150" aria-hidden="true">
+  {% if name == 'table_on' %}{{ table() }}<circle class="sch-b" cx="95" cy="30" r="15"/>
+  {% elif name == 'table_under' %}{{ table() }}<circle class="sch-b" cx="95" cy="125" r="15"/>
+  {% elif name == 'table_beside' %}{{ table() }}<circle class="sch-b" cx="180" cy="125" r="15"/>
+  {% elif name == 'room_in' %}<rect class="sch-room" x="35" y="15" width="120" height="120" rx="6"/><circle class="sch-b" cx="95" cy="75" r="19"/>
+  {% elif name == 'room_out' %}<rect class="sch-room" x="35" y="15" width="120" height="120" rx="6"/><circle class="sch-b" cx="186" cy="75" r="19"/>
+  {% elif name == 'chair_place' %}{{ table() }}{{ chair() }}{{ step(95, 24, 1, 'sch-w') }}{{ step(187, 50, 2, 'sch-b') }}
+  {% elif name == 'chair_thing' %}{{ table() }}{{ chair() }}{{ step(187, 50, 1, 'sch-b') }}{{ step(95, 24, 2, 'sch-w') }}
+  {% endif %}
+</svg>
+{% endmacro %}
+{% macro scheme(s) %}
+<details class="sch" id="{{ s.id }}">
+  <summary>{{ s.title }}</summary>
+  {% for r in s.rows %}
+  {% if r.title %}<h4>{{ r.title }}</h4>{% endif %}
+  <div class="sch-row{{ ' two' if r.panels|length == 2 }}">
+    {% for p in r.panels %}
+    <div class="sch-panel">
+      {{ pic(p.pic) }}
+      <div class="zh gm-big">{{ p.zh|sch }}</div>
+      <div class="pinyin small">{{ p.pinyin }}</div>
+      <div class="small">{{ p.meaning }}</div>
+      {% if r.formulas %}<div class="sch-formula small">{{ r.formulas[loop.index0]|sch }}</div>{% endif %}
+      {% if r.answers %}{% set a = r.answers[loop.index0] %}<div class="sch-answer small"><span class="muted">{{ T("отвечает на вопрос", "answers the question") }}</span><br><span class="zh">{{ a[0] }}</span> {{ a[1] }}<br><span class="muted">{{ a[2] }}</span></div>{% endif %}
+      {% if p.examples %}<ul class="gm-ex">
+        {% for e in p.examples %}<li>{% if e.audio_url %}<button class="gm-play" data-src="{{ e.audio_url }}" title="{{ T('Слушать', 'Listen') }}">▶</button>{% endif %} <span class="zh">{{ e.hanzi }}</span><div class="muted small">{{ e.meaning_en if lang() != 'ru' else (e.meaning_ru or e.meaning_en) }}</div></li>{% endfor %}
+      </ul>{% endif %}
+      {% if p.ahead %}<p class="muted small sch-ahead">{{ T("ещё впереди в модулях:", "more ahead in the modules:") }} {{ p.ahead }}</p>
+      {% elif not p.examples %}<p class="muted small sch-ahead">{{ T("в ваших видео пока не встречалось", "not in your videos yet") }}</p>{% endif %}
+    </div>
+    {% endfor %}
+  </div>
+  <dl class="sch-tips">{% for label, lines in r.tips %}<dt>{{ label }}</dt><dd class="zh">{% for x in lines %}{{ x|sch }}{% if not loop.last %}<br>{% endif %}{% endfor %}</dd>{% endfor %}</dl>
+  {% endfor %}
+</details>
+{% endmacro %}

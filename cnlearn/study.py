@@ -1,6 +1,7 @@
 """Attempts, steps, self-assessment, recommendations and progress statistics."""
 from __future__ import annotations
 
+import random
 from datetime import datetime, timedelta
 
 from . import config, db
@@ -187,14 +188,34 @@ def suggested_mode(n_finished: int) -> str:
 
 # Extra phrases (module_items.tier = 2) open once the module has a finished pass: the first pass stays light,
 # repeat passes bring new material. SQL condition "this module item is open":
+# (tier 3 = third wave, opens after two finished passes).
 ITEM_OPEN = ("(mi.tier <= 1 AND EXISTS (SELECT 1 FROM attempts a WHERE a.module_id = mi.module_id)) OR "
-             "(mi.tier >= 2 AND EXISTS (SELECT 1 FROM attempts a WHERE a.module_id = mi.module_id "
-             "AND a.finished_at IS NOT NULL AND a.abandoned = 0))")
+             "(mi.tier >= 2 AND (SELECT COUNT(*) FROM attempts a WHERE a.module_id = mi.module_id "
+             "AND a.finished_at IS NOT NULL AND a.abandoned = 0) >= mi.tier - 1)")
 
 
-def extras_open(con, module_id: int) -> bool:
-    return bool(con.execute("SELECT 1 FROM attempts WHERE module_id=? AND finished_at IS NOT NULL AND abandoned=0",
-                            (module_id,)).fetchone())
+def open_tier(con, module_id: int) -> int:
+    """Highest wave of phrases open in the module: 1 (core), 2 after the first finished pass, 3 after the second."""
+    n = con.execute("SELECT COUNT(*) FROM attempts WHERE module_id=? AND finished_at IS NOT NULL AND abandoned=0",
+                    (module_id,)).fetchone()[0]
+    return min(n + 1, 3)
+
+
+def practice_order(items: list[dict], attempt: dict, step: str, finished: list[dict]) -> list[dict]:
+    """Phrases of a listening/shadowing step. First pass: video order. Repeat passes: shuffled, so that the learner
+    recognises the phrase and not its place in the list. The order is fixed per attempt and step (a page reload
+    keeps it). Phrases opened since the last finished pass are new: they stay a separate block (`fresh`) after the
+    familiar ones, later everything is mixed."""
+    last = max((_dt(a["finished_at"]) for a in finished), default=None)
+    items = [{**i, "fresh": bool(last and (not i["first_seen_at"] or _dt(i["first_seen_at"]) >= last))} for i in items]
+    if attempt["mode"] == "first" and not finished:
+        return items
+    rng = random.Random(f"{attempt['id']}:{step}")
+    known = [i for i in items if not i["fresh"]]
+    fresh = [i for i in items if i["fresh"]]
+    rng.shuffle(known)
+    rng.shuffle(fresh)
+    return known + fresh
 
 
 def _mark_seen(con, module_id: int) -> None:
@@ -210,7 +231,7 @@ def _mark_seen(con, module_id: int) -> None:
 
 def unlock_extras(con, module_id: int) -> int:
     """Open the module's extra phrases if it is past its first pass: mark them met, activate their Anki cards."""
-    if not extras_open(con, module_id) or not con.execute(
+    if open_tier(con, module_id) < 2 or not con.execute(
             "SELECT 1 FROM module_items WHERE module_id=? AND tier >= 2", (module_id,)).fetchone():
         return 0
     _mark_seen(con, module_id)

@@ -76,7 +76,7 @@ def run(con, deep: bool = False, with_anki: bool = True) -> dict:
     if with_anki and anki.available():
         recs = db.rows(con, "SELECT * FROM anki_notes")
         missing = [e for e in db.rows(con, "SELECT DISTINCT e.uid, e.hanzi FROM expressions e JOIN module_items mi "
-                                           "ON mi.expression_id=e.id") if e["uid"] not in {r["uid"] for r in recs}]
+                                           f"ON mi.expression_id=e.id WHERE {anki.WANTS_CARD}") if e["uid"] not in {r["uid"] for r in recs}]
         for e in missing:
             warns.append(f"[{e['uid']} {e['hanzi']}] not in Anki yet (cn anki sync)")
         all_notes = anki.invoke("findNotes", query="tag:cnl")
@@ -98,4 +98,13 @@ def run(con, deep: bool = False, with_anki: bool = True) -> dict:
         anki_info = f"{len(all_notes or [])} notes checked"
     elif with_anki:
         anki_info = "Anki not running — Anki checks skipped"
+    # copies of the hosted progress on this PC
+    if config.get("remote", "host") and config.get("server", "role") != "remote":
+        from datetime import datetime
+        f = config.BACKUPS / "server" / "last_ok.txt"
+        age = (datetime.now().timestamp() - f.stat().st_mtime) / 86400 if f.exists() else None
+        if age is None or age > 3:
+            warns.append("no copy of the site's database " + ("yet" if age is None else f"for {age:.0f} days")
+                         + " — run `cn remote backup`, check the scheduled task")
+
     return {"errors": errors, "warnings": warns, "anki": anki_info, "expressions": len(exprs), "clips": len(clips)}

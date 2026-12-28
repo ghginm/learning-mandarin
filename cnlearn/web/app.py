@@ -16,7 +16,7 @@ from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, Redirect
 from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
 
-from .. import anki, config, db, grammar, i18n, listen, myphrases, prompts, reading, slides, study
+from .. import anki, config, db, grammar, i18n, listen, myphrases, prompts, reading, schemes, slides, study
 from ..i18n import tr
 
 HERE = Path(__file__).parent
@@ -37,6 +37,7 @@ class MediaFiles(StaticFiles):
 
 app.mount("/media", MediaFiles(directory=config.MEDIA), name="media")
 templates = Jinja2Templates(directory=HERE / "templates")
+templates.env.filters["sch"] = schemes.coloured
 templates.env.globals.update(MODES=study.MODES, RATINGS=study.RATINGS, STEP_NAMES=study.STEP_NAMES,
                              MODE_HINT=study.MODE_HINT, STATUS=study.STATUS, cfg=config.settings(),
                              T=tr, pick=i18n.pick, lang=i18n.lang, zh_js=i18n.zh_js, mtitle=study.title,
@@ -239,11 +240,13 @@ def home(request: Request):
 
 def module_items(c, module_id: int) -> list[dict]:
     items = db.rows(c, "SELECT mi.*, e.uid, e.hanzi, e.pinyin, e.meaning_ru, e.meaning_en, e.note, e.note_en, e.situation_ru, "
-                       "e.status, c.audio_path, c.frame_path, c.start, c.end, c.video_id "
+                       "e.status, e.grammar, e.first_seen_at, e.anki_wanted, (SELECT COUNT(*) FROM anki_notes n "
+                       "WHERE n.expression_id=e.id) has_card, c.audio_path, c.frame_path, c.start, c.end, c.video_id "
                        "FROM module_items mi JOIN expressions e ON e.id=mi.expression_id "
                        "LEFT JOIN clips c ON c.id=mi.clip_id WHERE mi.module_id=? ORDER BY mi.position", (module_id,))
     for it in items:
         it["audio_url"] = config.media_url(it["audio_path"].split("/", 1)[1]) if it.get("audio_path") else None
+        it["scheme"] = schemes.link(it)
         it["frame_url"] = config.media_url(it["frame_path"].split("/", 1)[1]) if it.get("frame_path") else None
     return items
 
@@ -271,13 +274,14 @@ def module_page(request: Request, module_id: int, step: str | None = None):
     for v in videos:
         v["yt"] = v["key"][3:] if v["key"].startswith("yt:") else None
     all_items = module_items(c, module_id)
-    extras_open = study.extras_open(c, module_id)
-    items = [i for i in all_items if i["tier"] <= 1 or extras_open]  # extras open after the first pass
-    n_locked = len(all_items) - len(items)
+    open_tier = study.open_tier(c, module_id)
+    items = [i for i in all_items if i["tier"] <= open_tier]  # waves 2 and 3 open after the 1st and 2nd pass
+    locked = {t: sum(1 for i in all_items if i["tier"] == t) for t in (2, 3) if t > open_tier}
     att = m["state"]["active"]
     steps = []
     checks = {}
     if att:
+        finished = study.finished_attempts(c, module_id)
         done = study.steps_done(c, att["id"])
         nxt = study.next_step(c, att, m["state"]["eligible_speak"])
         vmin = sum((v.get("duration") or 600) for v in videos) / 60
@@ -288,6 +292,7 @@ def module_page(request: Request, module_id: int, step: str | None = None):
                           "open": (step == s) if step else (s == nxt),
                           "minutes": study.step_minutes(s, att["mode"], vmin, len(items), n_shadow),
                           "instruction": study.instruction(s, att["mode"]),
+                          "phrases": study.practice_order(items, att, s, finished),
                           "optional": s == "speak" and not m["state"]["eligible_speak"]})
         checks = {r["expression_id"]: r["understood"] for r in
                   db.rows(c, "SELECT * FROM clip_checks WHERE attempt_id=?", (att["id"],))}
@@ -306,8 +311,7 @@ def module_page(request: Request, module_id: int, step: str | None = None):
     rec_after = study.recommend(c) if request.query_params.get("finished") else None
     words = slides.module_words(c, module_id, [i["hanzi"] for i in items])
     return render(request, "module.html", m=m, videos=videos, items=items, att=att, steps=steps, checks=checks,
-                  words=words,
-                  n_locked=n_locked, n_extra=sum(1 for i in items if i["tier"] >= 2),
+                  words=words, locked=locked, n_extra=sum(1 for i in items if i["tier"] >= 2),
                   history=history, cards=cards, rec_after=rec_after, active="modules")
 
 
@@ -352,6 +356,15 @@ def attempt_abandon(attempt_id: int):
     a = db.row(c, "SELECT module_id FROM attempts WHERE id=?", (attempt_id,))
     study.abandon_attempt(c, attempt_id)
     return RedirectResponse(f"/module/{a['module_id']}", status_code=303)
+
+
+@app.post("/api/ankiwant")
+def api_ankiwant(expression_id: int = Form(...), on: int = Form(...)):
+    """A card for a third-wave phrase: created at the next sync on the PC. A card that exists is never removed."""
+    c = con()
+    c.execute("UPDATE expressions SET anki_wanted=? WHERE id=?", (1 if on else None, expression_id))
+    c.commit()
+    return JSONResponse({"ok": True})
 
 
 @app.post("/api/clipcheck")
@@ -501,7 +514,8 @@ def grammar_page(request: Request):
     for g in gm:
         for e in g["met"] + g["upcoming"]:
             e["audio_url"] = config.media_url(e["audio_path"].split("/", 1)[1]) if e.get("audio_path") else None
-    return render(request, "grammar.html", active="extra", blocks=grammar.blocks(gm),
+    blocks = [{**b, "schemes": schemes.for_block(b["key"], gm)} for b in grammar.blocks(gm)]
+    return render(request, "grammar.html", active="extra", blocks=blocks,
                   n_met=sum(1 for g in gm if g["met"]), n_total=len(gm),
                   max_met=max([len(g["met"]) for g in gm] + [1]))
 

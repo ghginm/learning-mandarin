@@ -51,7 +51,8 @@ def _mk(units: list[list[dict]], all_words: list[dict]) -> list[Cand]:
         i0, i1 = index[id(u[0])], index[id(u[-1])]
         prev_end = all_words[i0 - 1]["end"] if i0 > 0 else 0.0
         next_start = all_words[i1 + 1]["start"] if i1 + 1 < len(all_words) else u[-1]["end"] + 2
-        text = "".join(w["word"] for w in u).strip()
+        text = "".join((" " if k and w["seg"] != u[k - 1]["seg"] and u[k - 1]["word"].strip()[-1:] not in END + SOFT
+                        else "") + w["word"] for k, w in enumerate(u)).strip()
         text = textutil.strip_trailing_punct(text)
         probs = [w["prob"] for w in u]
         out.append(Cand(id="", start=u[0]["start"], end=u[-1]["end"], text=text,
@@ -163,7 +164,10 @@ def segment(tr: dict) -> list[Cand]:
                 cur.append(w)
                 nxt = s[i + 1] if i + 1 < len(s) else None
                 gap = (nxt["start"] - w["end"]) if nxt else 99
-                if w["word"].strip()[-1:] in SOFT or (ok[pos[id(w)]] and gap > 0.45):
+                # Whisper often writes no punctuation and stretches words over the pauses: then the borders of its
+                # segments are the only trace of where one phrase ends
+                seg_break = nxt is not None and nxt["seg"] != w["seg"]
+                if w["word"].strip()[-1:] in SOFT or (ok[pos[id(w)]] and (gap > 0.45 or seg_break)):
                     pieces.append(cur)
                     cur = []
             if cur:
