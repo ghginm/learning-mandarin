@@ -1,4 +1,4 @@
-"""Background listening tracks: one MP3 per finished module, for passive review (drawing, commuting).
+"""Background listening tracks: one MP3 per started module, for passive review (drawing, commuting).
 
 Optional extra, not part of the study workflow: nothing here writes attempts or progress.
 
@@ -7,7 +7,7 @@ Per phrase:  zh-en-zh: original clip → pause → English translation (Windows 
 The Chinese is always the original speech from the video; only the English hint is synthetic (offline SAPI voice).
 Phrases follow the video order. A track is rebuilt only when its inputs change (clips, translations, phrase set).
 The PC also builds the tracks of prepared modules in advance (`prebuild`): the hosted copy has no English voice, so
-the track must already be there when the module is finished on the site.
+the track must already be there when the module is started on the site.
 """
 from __future__ import annotations
 
@@ -27,32 +27,35 @@ TTS_CACHE = config.CACHE / "tts"
 PAUSE_RECALL = 2.0   # time to recall the meaning before the hint
 PAUSE_INNER = 0.5
 PAUSE_AFTER = 2.0
+# A module is listed as soon as its first pass is started (a cancelled start doesn't count)
+STARTED = "SELECT module_id FROM attempts WHERE finished_at IS NOT NULL OR abandoned = 0"
 HAS_TTS = sys.platform == "win32"  # English hints use the Windows voice; the hosted copy gets tracks from the PC
 
 
 def modules(con) -> list[dict]:
-    """Finished modules (at least one finished pass) in study order, each with its phrase count."""
-    return db.rows(con, """
+    """Started modules in study order, each with the phrase count of its track."""
+    mods = db.rows(con, f"""
         SELECT m.id, m.seq, m.title, json_extract(m.data, '$.title_en') title_en,
-               (SELECT MAX(finished_at) FROM attempts a WHERE a.module_id = m.id) finished_at,
-               (SELECT COUNT(*) FROM module_items mi JOIN clips c ON c.id = mi.clip_id
-                 WHERE mi.module_id = m.id AND c.audio_path IS NOT NULL) n_phrases
+               (SELECT MAX(finished_at) FROM attempts a WHERE a.module_id = m.id) finished_at
         FROM modules m
-        WHERE m.id IN (SELECT module_id FROM attempts WHERE finished_at IS NOT NULL)
+        WHERE m.id IN ({STARTED})
         ORDER BY m.seq""")
+    for m in mods:
+        m["n_phrases"] = len(items(con, m["id"]))
+    return mods
 
 
-def items(con, module_id: int, unfinished: bool = False) -> list[dict]:
-    """Phrases of one module in video order (the waves open so far; a finished pass opens at least two). Empty for a module without
-    a finished pass, unless `unfinished` (building in advance)."""
-    rows = db.rows(con, """
+def items(con, module_id: int, unstarted: bool = False) -> list[dict]:
+    """Phrases of one module in video order (the waves open so far, at least the first two: the track stays the same
+    when the first pass is finished). Empty for a module not started yet, unless `unstarted` (building in advance)."""
+    rows = db.rows(con, f"""
         SELECT e.id, e.hanzi, e.pinyin, e.meaning_en, e.meaning_ru, e.status, c.audio_path
         FROM module_items mi
         JOIN expressions e ON e.id = mi.expression_id
         JOIN clips c ON c.id = mi.clip_id
         WHERE mi.module_id = ? AND c.audio_path IS NOT NULL AND mi.tier <= ?
-          AND (? OR mi.module_id IN (SELECT module_id FROM attempts WHERE finished_at IS NOT NULL))
-        ORDER BY mi.tier, mi.position""", (module_id, max(2, study.open_tier(con, module_id)), int(unfinished)))
+          AND (? OR mi.module_id IN ({STARTED}))
+        ORDER BY mi.tier, mi.position""", (module_id, max(2, study.open_tier(con, module_id)), int(unstarted)))
     seen, out = set(), []
     for r in rows:
         if r["id"] in seen or not (config.DATA / r["audio_path"]).exists():
@@ -109,10 +112,10 @@ def _key(its: list[dict], mode: str) -> str:
 
 
 def track(con, module_id: int, mode: str = "zh-en-zh", rebuild: bool = False,
-          unfinished: bool = False) -> dict | None:
+          unstarted: bool = False) -> dict | None:
     """Build (if needed) and describe one module's track: {"mp3": Path, "items": [...with t0/t1], "minutes"}."""
     mode = mode if mode in MODES else MODES[0]
-    its = items(con, module_id, unfinished)
+    its = items(con, module_id, unstarted)
     if not its:
         return None
     OUT.mkdir(parents=True, exist_ok=True)
@@ -162,12 +165,12 @@ def track(con, module_id: int, mode: str = "zh-en-zh", rebuild: bool = False,
 
 
 def prebuild(con, log=print) -> None:
-    """PC, before sending files to the hosted copy: both tracks of finished modules, and the track with English hints
+    """PC, before sending files to the hosted copy: both tracks of started modules, and the track with English hints
     of every other prepared module. One failed track doesn't stop the rest."""
     done = {m["id"] for m in modules(con)}
     for r in db.rows(con, "SELECT id FROM modules ORDER BY seq"):
         for mode in MODES if r["id"] in done else MODES[:1]:
             try:
-                track(con, r["id"], mode, unfinished=True)
+                track(con, r["id"], mode, unstarted=True)
             except Exception as e:
                 log(f"[listen] module {r['id']} {mode} skipped: {e}")

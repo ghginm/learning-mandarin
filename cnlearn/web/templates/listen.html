@@ -2,11 +2,11 @@
 {% block content %}
 <p class="crumbs small"><a href="/extra">{{ T("Доп. занятия", "Extras") }}</a> ›</p>
 <h1>{{ T("Фоновое аудио", "Background listening") }}</h1>
-<p class="muted">{{ T("По желанию, не входит в учёт занятий. Отдельная запись на каждый пройденный модуль: выберите нужную и включите по кругу, пока рисуете, гуляете или едете. Новая запись появляется после прохождения модуля.", "Optional, not counted as study. A separate track for each finished module: pick one and loop it while drawing, walking or commuting. A new track appears once you finish a module.") }}</p>
+<p class="muted">{{ T("По желанию, не входит в учёт занятий. Отдельная запись на каждый начатый модуль: выберите нужную и включите по кругу, пока рисуете, гуляете или едете. Новая запись появляется, как только вы начинаете модуль.", "Optional, not counted as study. A separate track for each module you have started: pick one and loop it while drawing, walking or commuting. A new track appears as soon as you start a module.") }}</p>
 
 {% if not t %}
 <div class="card">
-  <p>{{ T("Здесь пока пусто: аудио появится после первого пройденного модуля.", "Nothing here yet: the audio appears after your first finished module.") }}</p>
+  <p>{{ T("Здесь пока пусто: аудио появится когда вы начнёте первый модуль.", "Nothing here yet: the audio appears once you start your first module.") }}</p>
   <a class="btn" href="/">{{ T("На главную", "Home") }}</a>
 </div>
 {% else %}
