@@ -358,7 +358,8 @@ def cmd_remote(a):
             remote.restore(a.file or "", pc_only=a.pc_only)
         elif a.action == "sync":
             remote.sync(prepare=a.prepare, prefer=a.prefer or "",
-                        rebuild=[int(x) for x in (a.rebuild or "").split(",") if x])
+                        rebuild=[int(x) for x in (a.rebuild or "").split(",") if x],
+                        words=[w for w in (a.words or "").replace("，", ",").split(",") if w.strip()])
         elif a.action == "status":
             print("server DB hash:", remote.remote_hash(), "| PC DB hash:", remote.db_hash(),
                   "| last sync:", remote._state())
@@ -485,6 +486,7 @@ def main(argv=None):
     s.add_argument("--unit", action="store_true", help="deploy: also rewrite the systemd unit")
     s.add_argument("--prepare", type=int, default=0, help="sync: also prepare the next N modules")
     s.add_argument("--rebuild", help="sync: also rebuild modules from selection.json (video ids: 15,16)")
+    s.add_argument("--words", help="sync: also make Anki cards for single words hard to catch by ear (卧室,地方)")
     s.add_argument("--prefer", choices=["remote", "local"], help="sync: which side wins if both changed")
     s.add_argument("--password", help="setup: site password (default: generated)")
     s.set_defaults(f=cmd_remote)

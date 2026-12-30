@@ -88,7 +88,7 @@ def run(con, deep: bool = False, with_anki: bool = True) -> dict:
         for uid, n in uids.items():
             if n > 1:
                 errors.append(f"duplicate Anki notes for {uid}: {n}")
-        known = {r["note_id"] for r in recs}
+        known = {r["note_id"] for r in recs} | {r["note_id"] for r in con.execute("SELECT note_id FROM word_cards")}
         orphans = [n for n in all_notes or [] if n not in known]
         if orphans:
             warns.append(f"{len(orphans)} Anki notes tagged cnl are not linked in the DB")

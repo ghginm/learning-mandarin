@@ -82,6 +82,7 @@ All commands: `cn <command>` (`cn.cmd` in the project root; `cn.exe` in the venv
 | Add second-wave phrases to built modules | `cn extras [video_id] [--force]` (part of `cn prepare` for new ones) |
 | Add the third wave to built modules | `cn extras --third [ids]`, then `cn remote sync --rebuild <ids>` |
 | Tag expressions with grammar constructions | `cn grammar [--force]` (runs after `cn prepare` too) |
+| Anki cards for single words the learner misses by ear | `cn remote sync --words 卧室,地方` |
 | Prepare words for reading practice and word counters | `cn words [--force]` (runs after `cn prepare` too) |
 | Read the author's vocabulary slides + key-word coverage | `cn slides [video_id] [--force]` (part of `cn prepare`) |
 | Hosted copy: sync / code update / one-time setup | `cn remote sync [--prepare N] [--prefer remote\|local]` / `cn remote deploy` / `cn remote setup` |
@@ -241,10 +242,17 @@ Unsuitable videos: status `skipped` (button in the library). Record the decision
   difference is visible in a drawing and the learner's phrases illustrate it — never a picture for a single word, and
   only at the learner's request. Phrases are matched by patterns among tagged expressions; matching phrases on the
   module page link to the scheme next to the translation. After changing app.css/app.js raise `?v=` in base.html.
+- **Word cards** (`wordcards.py`, table `word_cards`, Anki note type "CNL Word", same deck): for single words the learner
+  names as hard to catch by ear (up to 3–5 a week, only on request). The word is never cut out: the front plays 2–3 short
+  native phrases sharing it ("which word repeats?"), the back shows the word and the phrases. Examples: met phrases
+  first, then `data/word_examples.json` (agent picks clean short phrases from `data/transcripts`, adds pinyin and
+  translations; clips are verified), then unmet ones; fewer than 2 → no card. Make the cards inside the sync
+  (`cn remote sync --words …`), so the PC's DB isn't edited separately from the site's.
 - **Background listening** (`listen.py`, page `/listen`): optional extra, not part of the workflow and not
   recorded anywhere. One looping MP3 per started module (the learner picks the track, listed in study order;
   a long all-in-one track was rejected): original clip → 2 s pause → English translation (offline Windows SAPI
-  voice — the only synthetic speech, and never Chinese) → clip again; or Chinese only ×2. Phrases in video order.
+  voice — the only synthetic speech, and never Chinese) → clip again; or Chinese only ×2. All three waves are in the track from the
+  start, whether open in the module or not (the learner's decision: they listen after the module), in video order within each wave.
   Cached by a key of its inputs (`data/listen/m<module>_<mode>.mp3`). `cn remote sync` also builds the English-hint
   tracks of prepared, not yet started modules (`listen.prebuild`), so the site has them at once; the page still lists
   started modules only. The page lists the track's phrases,

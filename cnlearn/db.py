@@ -223,6 +223,21 @@ CREATE TABLE IF NOT EXISTS reading_checks (
     checked_at TEXT NOT NULL
 );
 
+-- Anki cards of single words the learner misses by ear (wordcards.py); examples = JSON list of phrases
+CREATE TABLE IF NOT EXISTS word_cards (
+    id INTEGER PRIMARY KEY,
+    uid TEXT UNIQUE NOT NULL,
+    hanzi TEXT UNIQUE NOT NULL,
+    pinyin TEXT,
+    meaning_ru TEXT,
+    meaning_en TEXT,
+    examples TEXT NOT NULL,
+    note_id INTEGER,
+    content_hash TEXT,
+    created_at TEXT NOT NULL,
+    synced_at TEXT
+);
+
 CREATE TABLE IF NOT EXISTS my_phrases (
     id INTEGER PRIMARY KEY,
     set_id INTEGER NOT NULL REFERENCES phrase_sets(id),

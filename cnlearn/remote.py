@@ -370,8 +370,8 @@ def anki_light(log=print) -> int:
     return len(ids)
 
 
-def _pc_jobs(con, log=print, prepare: int = 0, rebuild: list[int] | None = None) -> None:
-    from . import anki, listen, myphrases
+def _pc_jobs(con, log=print, prepare: int = 0, rebuild: list[int] | None = None, words: list[str] | None = None) -> None:
+    from . import anki, listen, myphrases, wordcards
     try:
         myphrases.regroup_pending(con, log=log)
     except Exception as e:
@@ -382,9 +382,15 @@ def _pc_jobs(con, log=print, prepare: int = 0, rebuild: list[int] | None = None)
     if prepare:
         from . import pipeline
         pipeline.prepare_next(con, prepare, log=log)
+    if words:
+        try:
+            wordcards.add(con, words, log=log)
+        except Exception as e:
+            log(f"[word] skipped: {e}")
     try:
         if anki.available():
             anki.sync_notes(con)
+            wordcards.sync(con, log)
             _activate_started(con)        # modules started on the site
             anki.refresh_status(con)
             anki.sync_ankiweb()
@@ -399,8 +405,10 @@ def _pc_jobs(con, log=print, prepare: int = 0, rebuild: list[int] | None = None)
         log(f"[listen] skipped: {e}")
 
 
-def sync(log=print, prepare: int = 0, prefer: str = "", rebuild: list[int] | None = None) -> None:
-    """rebuild: video ids whose edited selection.json is built on top of the fresh server data."""
+def sync(log=print, prepare: int = 0, prefer: str = "", rebuild: list[int] | None = None,
+         words: list[str] | None = None) -> None:
+    """rebuild: video ids whose edited selection.json is built on top of the fresh server data; words: make Anki cards
+    for these single words (wordcards.py)."""
     st = _state()
     last, ver = st.get("hash"), st.get("v", 1)  # a state saved by the old code holds a version-1 hash
     local_before = db_hash(version=ver)
@@ -424,7 +432,7 @@ def sync(log=print, prepare: int = 0, prefer: str = "", rebuild: list[int] | Non
             ssh(f"cp {_rpath('data', 'learn.db')} {_rpath('data', 'backups')}/learn-{time.strftime('%Y%m%d-%H%M%S')}"
                 f"-overwritten-by-pc.db", check=False)
         con = db.init()
-        _pc_jobs(con, log, prepare, rebuild)
+        _pc_jobs(con, log, prepare, rebuild, words)
         con.close()
         push_db(log)
         push_files(log)
