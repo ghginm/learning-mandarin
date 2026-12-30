@@ -18,7 +18,7 @@ import sys
 import tempfile
 from pathlib import Path
 
-from . import config, db, media, study
+from . import config, db, media
 
 SR = 24000
 MODES = ("zh-en-zh", "zh-zh")
@@ -46,16 +46,16 @@ def modules(con) -> list[dict]:
 
 
 def items(con, module_id: int, unstarted: bool = False) -> list[dict]:
-    """Phrases of one module in video order (the waves open so far, at least the first two: the track stays the same
-    when the first pass is finished). Empty for a module not started yet, unless `unstarted` (building in advance)."""
+    """All phrases of one module, every wave at once, open or not: the learner listens after working through the
+    module. Empty for a module not started yet, unless `unstarted` (building in advance)."""
     rows = db.rows(con, f"""
         SELECT e.id, e.hanzi, e.pinyin, e.meaning_en, e.meaning_ru, e.status, c.audio_path
         FROM module_items mi
         JOIN expressions e ON e.id = mi.expression_id
         JOIN clips c ON c.id = mi.clip_id
-        WHERE mi.module_id = ? AND c.audio_path IS NOT NULL AND mi.tier <= ?
+        WHERE mi.module_id = ? AND c.audio_path IS NOT NULL
           AND (? OR mi.module_id IN ({STARTED}))
-        ORDER BY mi.tier, mi.position""", (module_id, max(2, study.open_tier(con, module_id)), int(unstarted)))
+        ORDER BY mi.tier, mi.position""", (module_id, int(unstarted)))
     seen, out = set(), []
     for r in rows:
         if r["id"] in seen or not (config.DATA / r["audio_path"]).exists():
