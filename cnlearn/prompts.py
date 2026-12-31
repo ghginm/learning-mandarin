@@ -5,7 +5,7 @@ import json
 import re
 from difflib import SequenceMatcher
 
-from . import config, db, study, textutil
+from . import config, db, study, syntax, textutil
 from .i18n import pick, tr
 
 BASE_PATTERNS = ["我是……", "我想……", "我会……", "我在……", "……吗？", "……呢？", "你想……吗？", "我喜欢……",
@@ -126,6 +126,13 @@ def build(con, module_ids: list[int] | None = None) -> dict:
     known = confident + introduced
     fb_lang = tr("на русском", "in English")
 
+    focus = syntax.focus(con)
+    focus_line = focus and tr(
+        f"- Сейчас я отрабатываю порядок слов: {focus}. За занятие 3–4 раза дай мне повод самому построить такую фразу из "
+        "знакомых слов; если порядок неверный, скажи правильный вариант и попроси повторить.",
+        f"- I'm working on word order: {focus}. Give me 3–4 chances in the session to build such a phrase myself from "
+        "words I know; if the order is wrong, say the correct version and ask me to repeat it.")
+
     L = []
     if st == 1:
         # absolute beginner: a guided drill in the native language, Chinese only from the module's phrases
@@ -166,6 +173,8 @@ def build(con, module_ids: list[int] | None = None) -> dict:
                     "подходящей фразой по-китайски. Если я завис — подскажи первое слово, потом всю фразу.",
                     "- After every 3–4 phrases, a mini role-play: you describe a situation in my language, I answer "
                     "with the right Chinese phrase. If I'm stuck, give me the first word, then the whole phrase."))
+        if focus_line:
+            L.append(focus_line)
         L.append(tr("- Произношение: если фраза звучит явно неправильно, произнеси её медленно ещё раз и попроси "
                     "повторить один раз. Не разбирай каждый тон подробно и не читай лекций по грамматике.",
                     "- Pronunciation: if a phrase sounds clearly wrong, say it slowly again and ask me to repeat once. "
@@ -254,6 +263,8 @@ def build(con, module_ids: list[int] | None = None) -> dict:
                         "превращай разговор в лекцию по грамматике.",
                         "- Help me build my own answers: offer the start of a sentence or two possible answers. Don't "
                         "turn the conversation into a grammar lecture."))
+        if focus_line:
+            L.append(focus_line)
         L.append(tr("- Исправляй только самые существенные ошибки: кратко повтори правильный вариант и попроси сказать "
                     "его ещё раз. Не заявляй, что можешь надёжно оценить каждый отдельный тон.",
                     "- Correct only the most important mistakes: briefly repeat the correct version and ask me to say "

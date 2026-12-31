@@ -53,6 +53,10 @@
     return r.ok;
   }
 
+  function logOrder(task, kind, ok) {
+    if (attemptId) post('/api/ordercheck', { attempt_id: attemptId, topic: task.closest('.order').dataset.topic, kind, item: task.dataset.item, ok });
+  }
+
   document.addEventListener('click', async (e) => {
     const t = e.target.closest('button, a');
     if (!t) return;
@@ -112,6 +116,61 @@
         const allShown = ts.every((c) => [...host.querySelectorAll('.' + c)].every((el) => !el.classList.contains('hidden')));
         b.classList.toggle('on', allShown);
       });
+      return;
+    }
+
+    // "Build the sentence": shadowing phrases put aside for it, tiles, answers
+    if (t.classList.contains('show-later')) {
+      e.preventDefault();
+      t.closest('.step-body').querySelectorAll('.shadow-item[hidden]').forEach((el) => { el.hidden = false; });
+      t.remove();
+      return;
+    }
+    if (t.classList.contains('tile') || t.classList.contains('order-show')) {
+      e.preventDefault();
+      const task = t.closest('.order-task');
+      const line = task.querySelector('.order-line'), box = task.querySelector('.order-tiles');
+      const msg = task.querySelector('.order-msg');
+      const finish = (text, cls) => {
+        msg.textContent = text;
+        task.classList.remove('wrong');
+        task.classList.add(cls);
+        task.querySelectorAll('.tile').forEach((b) => { b.disabled = true; });
+        task.querySelector('.order-answer').hidden = false;
+        task.querySelector('.order-show').remove();
+        play(task.dataset.audio, 1, null);
+      };
+      const log = (ok) => {      // only the first try counts
+        if (task.dataset.logged) return;
+        task.dataset.logged = 1;
+        logOrder(task, 'build', ok);
+      };
+      if (t.classList.contains('order-show')) { log(0); finish('', 'shown'); return; }
+      (t.parentElement === line ? box : line).append(t);
+      task.classList.remove('wrong');
+      msg.textContent = '';
+      if (box.children.length) return;
+      const said = [...line.children].map((b) => b.textContent).join('');
+      if (task.dataset.answers.split('|').includes(said)) {
+        log(1);
+        finish('✓ ' + T('Верно. Повторите вслух за диктором.', 'Correct. Repeat it out loud after the speaker.'), 'right');
+      } else {
+        log(0);
+        task.classList.add('wrong');
+        msg.textContent = T('Порядок другой. Верните слова и попробуйте ещё раз.', 'The order is different. Take words back and try again.');
+      }
+      return;
+    }
+    if (t.classList.contains('say-show')) {
+      e.preventDefault();
+      t.closest('.order-task').querySelector('.order-answer').hidden = false;
+      t.remove();
+      return;
+    }
+    if (t.classList.contains('say-tick')) {
+      e.preventDefault();
+      t.parentElement.querySelectorAll('.tick').forEach((b) => b.classList.toggle('on', b === t));
+      logOrder(t.closest('.order-task'), 'say', t.dataset.ok);
       return;
     }
 

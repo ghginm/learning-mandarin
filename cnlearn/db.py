@@ -152,7 +152,7 @@ CREATE TABLE IF NOT EXISTS attempts (
 
 CREATE TABLE IF NOT EXISTS attempt_steps (
     attempt_id INTEGER NOT NULL REFERENCES attempts(id),
-    step TEXT NOT NULL,              -- watch | listen | shadow | anki | speak
+    step TEXT NOT NULL,              -- watch | listen | shadow | build | anki | speak
     completed_at TEXT NOT NULL,
     seconds INTEGER NOT NULL DEFAULT 0,
     PRIMARY KEY (attempt_id, step)
@@ -221,6 +221,18 @@ CREATE TABLE IF NOT EXISTS reading_checks (
     item_id INTEGER NOT NULL,              -- words.id | expressions.id
     ok INTEGER NOT NULL,
     checked_at TEXT NOT NULL
+);
+
+-- answers of the "Build the sentence" step (syntax.py), a log
+CREATE TABLE IF NOT EXISTS order_checks (
+    id INTEGER PRIMARY KEY,
+    attempt_id INTEGER NOT NULL REFERENCES attempts(id),
+    topic TEXT NOT NULL,                   -- syntax.TOPICS
+    kind TEXT NOT NULL,                    -- build (words put in order, first try) | say (self-rated)
+    item TEXT NOT NULL,                    -- expressions.id | the Chinese text
+    ok INTEGER NOT NULL,
+    checked_at TEXT NOT NULL,
+    UNIQUE (attempt_id, kind, item)
 );
 
 -- Anki cards of single words the learner misses by ear (wordcards.py); examples = JSON list of phrases

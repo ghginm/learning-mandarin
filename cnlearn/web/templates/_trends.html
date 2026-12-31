@@ -1,0 +1,42 @@
+{# Progress over time on the home page; data: trends.overview #}
+<section>
+  <div class="tr-head"><h2>{{ T("Моя динамика", "My progress over time") }}</h2><a class="small" href="/progress">{{ T("Весь прогресс →", "All progress →") }}</a></div>
+  <div class="tr-grid">
+    <div class="card">
+      <h3>{{ T("Время по неделям", "Time per week") }}</h3>
+      <p class="muted small">{{ T("Часы:минуты. Пунктир — цель", "Hours:minutes. Dashed line — goal") }} {{ tr.target|minutes }}, {{ T("золотым — сверх цели", "gold — over the goal") }}</p>
+      <div class="bars tr-bars">
+        {% for w in tr.weeks %}
+        <div class="bcol{{ ' cur' if w.current }}"><div class="bplot"><i class="bgoal" style="bottom: {{ (100 * tr.target / tr.minutes_max)|round|int }}%"></i>{% if not w.future %}<div class="bval" style="height: {{ (100 * w.minutes / tr.minutes_max)|round|int }}%; --goal: {{ w.goal_frac }}%" title="{{ w.label }}: {{ w.minutes|minutes }}"></div>{% endif %}</div><span>{{ w.label }}</span><b class="small">{% if w.future %}&nbsp;{% else %}{{ '%d:%02d' % (w.minutes // 60, w.minutes % 60) }}{% endif %}</b></div>
+        {% endfor %}
+      </div>
+    </div>
+    <div class="card">
+      <h3>{{ T("Слова, понятные на слух", "Words understood by ear") }}</h3>
+      <p class="muted small">{{ T("Всего к концу недели, тёмным — новые за неделю", "Total by the end of the week, dark — new that week") }}</p>
+      <div class="bars tr-bars">
+        {% for w in tr.weeks %}
+        <div class="bcol{{ ' cur' if w.current }}"><div class="bplot">{% if not w.future %}<div class="bval tr-words" style="height: {{ (100 * w.words / tr.words_max)|round|int }}%; --old: {{ (100 * (w.words - w.new) / (w.words or 1))|round|int }}%" title="{{ w.label }}: {{ w.words }} (+{{ w.new }})"></div>{% endif %}</div><span>{{ w.label }}</span><b class="small">{% if w.future %}&nbsp;{% else %}{{ w.words }}{% endif %}</b></div>
+        {% endfor %}
+      </div>
+    </div>
+    <div class="card">
+      <h3>{{ T("Дни с китайским", "Days with Chinese") }}</h3>
+      <p class="stat"><b>{{ tr.streak }}</b> {{ T("подряд", "in a row") }} · {{ T("рекорд", "best") }} <b>{{ tr.best }}</b> · {{ T("на этой неделе", "this week") }} <b>{{ tr.week_days }}</b></p>
+      {% if tr.streak and not tr.today_done %}<p class="small gold-text">{{ T("Любой шаг сегодня продлит серию до", "Any step today extends the run to") }} {{ tr.streak + 1 }}</p>{% endif %}
+      <div class="tr-cal">
+        {% for w in tr.weeks %}<div>{% for d in w.days %}<i class="l{{ d.level }}{{ ' today' if d.today }}{{ ' fut' if d.future }}"{% if not d.future %} title="{{ d.label }}: {{ d.minutes }} {{ T('мин', 'min') }}"{% endif %}></i>{% endfor %}<span>{{ w.label }}</span></div>{% endfor %}
+      </div>
+      <p class="muted small">{{ T("Столбец — неделя с понедельника. Чем темнее, тем дольше занятие.", "A column is a week from Monday. The darker, the longer the study.") }}</p>
+    </div>
+    <div class="card">
+      <h3>{{ T("Ближайшие рубежи", "Next milestones") }}</h3>
+      {% for a in tr.ahead %}
+      <div class="tr-goal"><div class="prog-head"><span><b>{{ a.goal }}</b> {{ a.name }}</span><span class="muted small">{{ a.now }} / {{ a.goal }} · {{ T("осталось", "to go:") }} {{ a.left }}</span></div>
+        <div class="bar"><span style="width: {{ a.pct }}%"></span></div></div>
+      {% endfor %}
+      {% if tr.got %}<p class="small muted tr-got">{{ T("Уже взято:", "Reached so far:") }} {{ tr.got_total }}. {{ T("Последние:", "Latest:") }}</p>
+      <div>{% for g in tr.got %}<span class="chip gold small">★ {{ g.n }} {{ g.name }}</span>{% endfor %}</div>{% endif %}
+    </div>
+  </div>
+</section>

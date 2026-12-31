@@ -48,21 +48,31 @@ STEP_NAMES = LDict(ru={
     "watch": "Просмотр видео",
     "listen": "Аудирование",
     "shadow": "Shadowing",
+    "build": "Собери фразу",
     "anki": "Повторение карточек",
     "speak": "Разговорная практика",
 }, en={
     "watch": "Watch the video",
     "listen": "Focused listening",
     "shadow": "Shadowing",
+    "build": "Build the sentence",
     "anki": "Card review",
     "speak": "Conversation practice",
 })
 STEP_ORDER = {
     "first": ["watch", "listen", "shadow", "anki", "speak"],
-    "second": ["listen", "watch", "shadow", "anki", "speak"],
-    "third": ["watch", "listen", "shadow", "speak", "anki"],
-    "review": ["watch", "listen", "shadow", "speak", "anki"],
+    "second": ["listen", "watch", "shadow", "build", "anki", "speak"],
+    "third": ["watch", "listen", "shadow", "build", "speak", "anki"],
+    "review": ["watch", "listen", "shadow", "build", "speak", "anki"],
 }
+
+
+def steps_for(con, attempt: dict) -> list[str]:
+    """Steps of the attempt; "build" only when enough phrases for it have been met."""
+    from . import syntax
+    order = STEP_ORDER[attempt["mode"]]
+    return order if "build" not in order or syntax.available(con) else [s for s in order if s != "build"]
+
 
 INSTRUCTIONS = {
     ("watch", "first"): ("Посмотрите видео целиком, без пауз и без перевода. Не нужно понимать или запоминать каждое "
@@ -112,6 +122,10 @@ INSTRUCTIONS = {
     ("shadow", "review"): ("Повторяйте фразы за диктором или проговаривайте их по переводу — как полезнее.",
                            "Repeat the phrases after the speaker or say them from the translation — whichever "
                            "helps more."),
+    ("build", None): ("Одна конструкция за проход, около 5 минут. Послушайте примеры, соберите фразы из слов, потом "
+                      "скажите свои. Говорите вслух: порядок слов запоминается, когда строишь фразу сам.",
+                      "One construction per pass, about 5 minutes. Listen to the examples, put the words in order, then "
+                      "say your own phrases. Speak out loud: word order sticks when you build the sentence yourself."),
     ("anki", None): ("Карточки модуля находятся в колоде «{deck}». Пройдите сегодняшнее повторение в Anki на ПК или "
                      "на телефоне: сначала услышьте фразу, скажите вслух, что поняли, затем откройте ответ. "
                      "Не нужно выучивать всё сразу: Anki сам распределит повторения.",
@@ -143,7 +157,9 @@ def step_minutes(step: str, mode: str, video_minutes: float, n_items: int, n_sha
     if step == "listen":
         return max(5, round(n_items * (0.6 if mode in ("third", "review") else 1.0)))
     if step == "shadow":
-        return max(5, round(n_shadow * 1.6))
+        return max(5, round(n_shadow * (1.6 if mode == "first" else 1.0)))
+    if step == "build":
+        return 5
     if step == "anki":
         return 10
     return config.get("learner", "conversation_minutes")
@@ -216,6 +232,22 @@ def practice_order(items: list[dict], attempt: dict, step: str, finished: list[d
     rng.shuffle(known)
     rng.shuffle(fresh)
     return known + fresh
+
+
+# Shadowing: how many phrases are on the page at once; the other open phrases are behind a button.
+SHADOW_SHOWN = {"first": 8, "second": 12, "third": 15, "review": 15}
+
+
+def shadow_split(items: list[dict], mode: str) -> int:
+    """Mark the phrases beyond SHADOW_SHOWN as `later`; returns their number. Shown first: those picked for shadowing
+    when the module was prepared, then newly opened ones, then the rest; long ones last."""
+    def rank(i: dict):
+        long = (i["end"] or 0) - (i["start"] or 0) > 6 or len(i["hanzi"]) > 16
+        return (not i["shadow"], long, not i["fresh"])
+    late = sorted(items, key=rank)[SHADOW_SHOWN[mode]:]
+    for i in late:
+        i["later"] = True
+    return len(late)
 
 
 def _mark_seen(con, module_id: int) -> None:
@@ -341,7 +373,7 @@ def modules_with_state(con, include_archived=False) -> list[dict]:
 
 def next_step(con, attempt: dict, eligible_speak: bool = True) -> str | None:
     done = steps_done(con, attempt["id"])
-    for s in STEP_ORDER[attempt["mode"]]:
+    for s in steps_for(con, attempt):
         if s == "speak" and not eligible_speak and attempt["mode"] == "first":
             continue
         if s not in done:

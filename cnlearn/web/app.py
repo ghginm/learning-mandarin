@@ -16,7 +16,7 @@ from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, Redirect
 from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
 
-from .. import anki, config, db, grammar, i18n, listen, myphrases, prompts, reading, schemes, slides, study
+from .. import anki, config, db, grammar, i18n, listen, myphrases, prompts, reading, schemes, slides, study, syntax, trends
 from ..i18n import tr
 
 HERE = Path(__file__).parent
@@ -224,8 +224,8 @@ def home(request: Request):
         m = rec["module"]
         current = {"module": m, "attempt": att, "steps": [
             {"key": s, "name": study.STEP_NAMES[s], "done": s in done, "next": s == rec["step"],
-             "optional": s == "speak" and att["mode"] == "first" and not m["state"]["eligible_speak"]}
-            for s in study.STEP_ORDER[att["mode"]]]}
+             "optional": s == "build" or (s == "speak" and att["mode"] == "first" and not m["state"]["eligible_speak"])}
+            for s in study.steps_for(c, att)]}
     mods = study.modules_with_state(c)
     repeat = [m for m in mods if m["state"]["needs_repeat"]]
     week = study.week_summary(c)
@@ -233,7 +233,8 @@ def home(request: Request):
     conv_due = study.conversation_due(c, mods)
     ready_new = sum(1 for m in mods if not m["state"]["started"])
     return render(request, "home.html", rec=rec, current=current, repeat=repeat, week=week, anki=anki_live(),
-                  speak_mods=speak_mods, conv_due=conv_due, ready_new=ready_new, n_modules=len(mods))
+                  speak_mods=speak_mods, conv_due=conv_due, ready_new=ready_new, n_modules=len(mods),
+                  tr=trends.overview(c))
 
 
 # ------------------------------------------------------------ modules ---
@@ -280,20 +281,25 @@ def module_page(request: Request, module_id: int, step: str | None = None):
     att = m["state"]["active"]
     steps = []
     checks = {}
+    build = None
     if att:
         finished = study.finished_attempts(c, module_id)
         done = study.steps_done(c, att["id"])
         nxt = study.next_step(c, att, m["state"]["eligible_speak"])
         vmin = sum((v.get("duration") or 600) for v in videos) / 60
-        n_shadow = sum(1 for i in items if i["shadow"])
-        for s in study.STEP_ORDER[att["mode"]]:
+        order = study.steps_for(c, att)
+        if "build" in order:
+            build = syntax.practice(c, att)
+        for s in order:
+            phrases = study.practice_order(items, att, s, finished)
+            later = study.shadow_split(phrases, att["mode"]) if s == "shadow" else 0
             steps.append({"key": s, "name": study.STEP_NAMES[s], "done": s in done,
                           "seconds": done.get(s, {}).get("seconds", 0),
                           "open": (step == s) if step else (s == nxt),
-                          "minutes": study.step_minutes(s, att["mode"], vmin, len(items), n_shadow),
+                          "minutes": study.step_minutes(s, att["mode"], vmin, len(items), len(phrases) - later),
                           "instruction": study.instruction(s, att["mode"]),
-                          "phrases": study.practice_order(items, att, s, finished),
-                          "optional": s == "speak" and not m["state"]["eligible_speak"]})
+                          "phrases": phrases, "later": later,
+                          "optional": s == "build" or (s == "speak" and not m["state"]["eligible_speak"])})
         checks = {r["expression_id"]: r["understood"] for r in
                   db.rows(c, "SELECT * FROM clip_checks WHERE attempt_id=?", (att["id"],))}
     history = db.rows(c, "SELECT a.*, (SELECT COALESCE(SUM(seconds),0) FROM attempt_steps s WHERE s.attempt_id=a.id) "
@@ -310,7 +316,7 @@ def module_page(request: Request, module_id: int, step: str | None = None):
     cards = anki.module_card_state(c, module_id)
     rec_after = study.recommend(c) if request.query_params.get("finished") else None
     words = slides.module_words(c, module_id, [i["hanzi"] for i in items])
-    return render(request, "module.html", m=m, videos=videos, items=items, att=att, steps=steps, checks=checks,
+    return render(request, "module.html", m=m, videos=videos, items=items, att=att, steps=steps, checks=checks, build=build,
                   words=words, locked=locked, n_extra=sum(1 for i in items if i["tier"] >= 2),
                   history=history, cards=cards, rec_after=rec_after, active="modules")
 
@@ -370,6 +376,14 @@ def api_ankiwant(expression_id: int = Form(...), on: int = Form(...)):
 @app.post("/api/clipcheck")
 def api_clipcheck(attempt_id: int = Form(...), expression_id: int = Form(...), understood: int = Form(...)):
     study.clip_check(con(), attempt_id, expression_id, bool(understood))
+    return JSONResponse({"ok": True})
+
+
+@app.post("/api/ordercheck")
+def api_ordercheck(attempt_id: int = Form(...), topic: str = Form(...), kind: str = Form(...), item: str = Form(...),
+                   ok: int = Form(...)):
+    if not syntax.check(con(), attempt_id, topic, kind, item, bool(ok)):
+        raise HTTPException(400)
     return JSONResponse({"ok": True})
 
 
@@ -698,7 +712,7 @@ def progress(request: Request):
     for m in mods:
         m["secs"] = c.execute("SELECT COALESCE(SUM(s.seconds),0) FROM attempt_steps s JOIN attempts a "
                               "ON a.id=s.attempt_id WHERE a.module_id=?", (m["id"],)).fetchone()[0]
-    hist = study.weekly_history(c)
+    hist = study.weekly_history(c, min(26, max(8, trends.weeks_since_start(c))))
     mx = max([h["minutes"] for h in hist] + [config.get("learner", "weekly_minutes_target")])
     convs = db.rows(c, "SELECT * FROM conversations WHERE completed_at IS NOT NULL ORDER BY completed_at DESC")
     total_minutes = (c.execute("SELECT COALESCE(SUM(seconds),0) FROM attempt_steps").fetchone()[0] / 60

@@ -75,6 +75,8 @@
   </div>
 </section>
 
+{% if tr.best %}{% include "_trends.html" %}{% endif %}
+
 {% if repeat %}
 <section>
   <h2>{{ T("Стоит повторить", "Worth reviewing") }}</h2>

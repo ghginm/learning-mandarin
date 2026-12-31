@@ -18,7 +18,7 @@ organisation.
    - `expressions.uid` is computed once at creation and never recomputed (even if the text is corrected).
      Correcting the characters: update `hanzi` + `hanzi_norm` of the row first, then `selection.json`, then `cn build`
      — otherwise the build doesn't recognise the phrase and creates a second card.
-   - Don't edit the tables `attempts`, `attempt_steps`, `clip_checks`, `conversations`, `reading_checks` by hand.
+   - Don't edit the tables `attempts`, `attempt_steps`, `clip_checks`, `conversations`, `reading_checks`, `order_checks` by hand.
    - The DB schema only grows (`db.COLUMNS`); columns/tables are never removed.
    - Before risky operations: `cn backup --tag <why>` (the pipeline backs up by itself).
 4. **Idempotency.** Any command can be re-run: no duplicates appear (expression = normalised characters; Anki
@@ -187,11 +187,19 @@ Unsuitable videos: status `skipped` (button in the library). Record the decision
 
 - **Module** (`modules`) ↔ one video (or several, `module_videos`).
 - **Attempts** (`attempts`): mode `first | second | third | review`, steps (`attempt_steps`: watch, listen, shadow,
-  anki, speak; time in seconds), self-rating (`unclear | partial | mostly | comfortable`), "understood by ear"
+  build, anki, speak; time in seconds), self-rating (`unclear | partial | mostly | comfortable`), "understood by ear"
   marks per clip (`clip_checks`).
 - **Phrase order** (`study.practice_order`): the first pass lists phrases in video order; on repeat passes listening
   and shadowing are shuffled (the learner shouldn't get used to the order), each step differently, stable within an
   attempt. Phrases opened since the last finished pass stay a separate block at the end, later they are mixed in.
+- **Build the sentence** (`syntax.py`, step `build` of every pass after the first, optional, ≈ 5 min; table
+  `order_checks`, a log): one word-order construction per pass: notice it in 2 met phrases → put the words of 4 met
+  phrases in order (answer = the original clip) → say 3 new combinations of met words (`SAY`, hand-written; text answer
+  only, no synthetic Chinese). A trial with 4 `TOPICS`: 的, … 在 place, place 有 …, place 的 thing. Topic: never practised
+  first, then the one due soonest (2 days after a weak result, else 7). The pattern
+  practised last is added to the conversation prompt for a week.
+- **Shadowing** (`study.shadow_split`): 8 / 12 / 15 phrases in the first / second / later passes, the other open ones
+  behind a button. The `shadow` marks from preparation only decide which come first (the learner found 5–8 too few).
 - **Expression status:** `new` (not studied) → `introduced` (module started) → `learning` (has Anki reviews)
   → `familiar` (Anki interval ≥ 21 days). A card existing doesn't make an expression learned.
 - **Recommendations** (`study.recommend`): continue what was started → repeat if "almost nothing understood" →
@@ -221,6 +229,9 @@ Unsuitable videos: status `skipped` (button in the library). Record the decision
 - **Progress** (page `/progress`) shows only what the learner can do and did: words understood by ear (next goal from
   `reading.STEPS`), words recognised in writing (out of those), phrases firmly learned (Anki interval ≥ 21 days);
   then minutes, modules, conversations. Study material and reference pages belong to Extras.
+- **Progress over time** (`trends.py`, `templates/_trends.html`, home page): minutes and words understood by ear per
+  week, a calendar of active days with the current and best run, next and latest milestones. All derived from the
+  history, nothing stored. The learner asked for it: visible progress (gamification) motivates them.
 - **My phrases** (`myphrases.py`, pages `/phrases`, `/phrases/<block>`; tables `phrase_sets`, `my_phrases`): phrases
   the learner found outside the modules. A pasted table (hanzi / pinyin / translation, header rows skipped) is sorted
   by `claude -p` into logical blocks (existing or new, 3–12 related phrases each); the learner's own translation is
@@ -256,7 +267,8 @@ Unsuitable videos: status `skipped` (button in the library). Record the decision
   Cached by a key of its inputs (`data/listen/m<module>_<mode>.mp3`). `cn remote sync` also builds the English-hint
   tracks of prepared, not yet started modules (`listen.prebuild`), so the site has them at once; the page still lists
   started modules only. The page lists the track's phrases,
-  highlights the current one and seeks on click.
+  highlights the current one and seeks on click. A page left open while its track was rebuilt would play the new audio
+  over the old list, so it compares the durations and reloads itself.
 
 ## Hosted copy (phone access)
 
@@ -338,3 +350,7 @@ block and proxied AAAA record) on which the same app is always view-only for eve
   punctuation, 333 of 380 phrase borders of one video were ignored, giving ~55 glued candidates instead of ~500. The
   amount of material grows with each pass (≈10 → +7 → everything useful left) instead of a heavier first pass; the third
   wave stays out of Anki by default so the daily queue doesn't grow.
+- Word order practice: the learner kept hearing 的 and place phrases without remembering the order (meaning is guessed
+  from the words, the order goes unnoticed). So repeat passes got a short production step instead of more explanations;
+  the first pass stays about meaning. Started 2026-12-30 with 的 and places only; after 2–3 modules decide with the
+  learner (and `order_checks`) whether to add other constructions.

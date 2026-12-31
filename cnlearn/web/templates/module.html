@@ -85,9 +85,9 @@
       {% elif s.key == 'shadow' %}
         {% set activation = att.mode in ('third', 'review') %}
         <div class="shadows">
-        {% for it in s.phrases if it.shadow %}
+        {% for it in s.phrases %}
           {% if it.fresh and loop.previtem is defined and not loop.previtem.fresh %}<div class="extra-divider">{{ T("Новые фразы из этого видео", "New phrases from this video") }}</div>{% endif %}
-          <div class="shadow-item" data-audio="{{ it.audio_url }}">
+          <div class="shadow-item" data-audio="{{ it.audio_url }}"{% if it.later %} hidden{% endif %}>
             {% if activation %}
               <div class="tr big">{{ pick(it, "meaning") }}</div>
               <div class="hz hidden">{{ it.hanzi }}</div><div class="py hidden">{{ it.pinyin }}</div>
@@ -106,6 +106,58 @@
             </div>
           </div>
         {% endfor %}
+        </div>
+        {% if s.later %}<button class="btn ghost small show-later">{{ T("Показать остальные фразы", "Show the other phrases") }} (+{{ s.later }})</button>{% endif %}
+
+      {% elif s.key == 'build' %}
+        <div class="order" data-topic="{{ build.topic }}">
+          <div class="order-rule">
+            <b>{{ build.name }}</b>
+            <div class="hz order-formula">{{ build.formula|sch }}</div>
+            <div class="small">{{ build.rule }}{% if build.scheme %} <a href="{{ build.scheme }}" target="_blank" rel="noopener">{{ T("Схема ↗", "Picture ↗") }}</a>{% endif %}</div>
+          </div>
+
+          <h4>1. {{ T("Послушайте и заметьте", "Listen and notice") }}</h4>
+          {% for e in build.notice %}
+          <div class="order-ex"><button class="btn ghost play-one" data-audio="{{ e.audio_url }}">▶</button>
+            <div><div class="hz">{{ e.marked|sch }}</div><div class="py small">{{ e.pinyin }}</div><div class="muted small">{{ e.meaning }}</div></div></div>
+          {% endfor %}
+
+          {% if build.build %}
+          <h4>2. {{ T("Соберите фразу", "Put the words in order") }}</h4>
+          <p class="muted small">{{ T("Нажимайте на слова по порядку. Нажмите на слово в строке ответа, чтобы вернуть его.", "Tap the words in order. Tap a word in the answer line to take it back.") }}</p>
+          {% for e in build.build %}
+          <div class="order-task" data-audio="{{ e.audio_url }}" data-item="{{ e.id }}" data-answers="{{ e.answers|join('|') }}">
+            <div class="order-q">{{ e.meaning }}{% if e.done is not none %} <span class="chip soft small">{{ T("уже отвечали", "answered before") }}</span>{% endif %}</div>
+            <div class="order-line" aria-label="{{ T('Ответ', 'Answer') }}"></div>
+            <div class="order-tiles">{% for w in e.tiles %}<button class="tile hz">{{ w }}</button>{% endfor %}</div>
+            <div class="order-msg small" role="status"></div>
+            <div class="order-answer" hidden>
+              <button class="btn ghost play-one" data-audio="{{ e.audio_url }}">▶</button>
+              <div><div class="hz">{{ e.marked|sch }}</div><div class="py small">{{ e.pinyin }}</div></div>
+            </div>
+            <button class="link muted small order-show">{{ T("показать ответ", "show the answer") }}</button>
+          </div>
+          {% endfor %}
+          {% endif %}
+
+          {% if build.say %}
+          <h4>3. {{ T("Скажите по-китайски", "Say it in Chinese") }}</h4>
+          <p class="muted small">{{ T("Новые сочетания знакомых слов. Сначала скажите вслух, потом откройте ответ. Главное — порядок слов, мелкие отличия не страшны.", "New combinations of words you know. Say it out loud first, then open the answer. Word order is what matters, small differences are fine.") }}</p>
+          {% for e in build.say %}
+          <div class="order-task" data-item="{{ e.item }}">
+            <div class="order-q">{{ e.meaning }}</div>
+            <button class="btn ghost small say-show">{{ T("Показать ответ", "Show the answer") }}</button>
+            <div class="order-answer" hidden>
+              <div><div class="hz">{{ e.item }}</div><div class="py small">{{ e.pinyin }}</div>
+              <div class="check">
+                <button class="tick say-tick {{ 'on' if e.done == 1 }}" data-ok="1">{{ T("порядок верный", "right order") }}</button>
+                <button class="tick no say-tick {{ 'on' if e.done == 0 }}" data-ok="0">{{ T("ошибся", "got it wrong") }}</button>
+              </div></div>
+            </div>
+          </div>
+          {% endfor %}
+          {% endif %}
         </div>
 
       {% elif s.key == 'anki' %}

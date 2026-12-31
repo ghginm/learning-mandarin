@@ -16,7 +16,7 @@ an AI agent (Claude Code) chooses the phrases and keeps a few modules ready ahea
 1. Open the dashboard (desktop shortcut, or `cn open` → `http://127.0.0.1:8770`).
 2. The home screen answers "What should I do today?" — press **Start / Continue**.
 3. A module is 5 steps with instructions and suggested time: watch the video → listen to the clips → shadowing →
-   Anki cards → conversation practice. Mark steps as done; you can stop at any point.
+   Anki cards → conversation practice (repeat passes add a short word-order practice). Mark steps as done; you can stop at any point.
 4. At the end of a pass rate your comprehension; the dashboard suggests what's next (repeat or move on).
    It is advice, not a restriction.
 5. Away from the computer: Anki on your phone (audio cards work offline).
