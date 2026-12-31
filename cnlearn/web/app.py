@@ -303,7 +303,7 @@ def module_page(request: Request, module_id: int, step: str | None = None):
                           "optional": s == "build" or (s == "speak" and not m["state"]["eligible_speak"])})
         checks = {r["expression_id"]: r["understood"] for r in
                   db.rows(c, "SELECT * FROM clip_checks WHERE attempt_id=?", (att["id"],))}
-    history = db.rows(c, "SELECT a.*, (SELECT COALESCE(SUM(seconds),0) FROM attempt_steps s WHERE s.attempt_id=a.id) "
+    history = db.rows(c, f"SELECT a.*, (SELECT COALESCE(SUM(MIN(seconds,{study.MAX_STEP})),0) FROM attempt_steps s WHERE s.attempt_id=a.id) "
                          "secs, (SELECT GROUP_CONCAT(step) FROM attempt_steps s WHERE s.attempt_id=a.id) steps "
                          "FROM attempts a WHERE a.module_id=? AND a.abandoned=0 ORDER BY a.started_at DESC",
                       (module_id,))
@@ -711,7 +711,7 @@ def progress(request: Request):
     c = con()
     mods = study.modules_with_state(c)
     for m in mods:
-        m["secs"] = c.execute("SELECT COALESCE(SUM(s.seconds),0) FROM attempt_steps s JOIN attempts a "
+        m["secs"] = c.execute(f"SELECT COALESCE(SUM(MIN(s.seconds,{study.MAX_STEP})),0) FROM attempt_steps s JOIN attempts a "
                               "ON a.id=s.attempt_id WHERE a.module_id=?", (m["id"],)).fetchone()[0]
     hist = study.weekly_history(c, min(26, max(8, trends.weeks_since_start(c))))
     mx = max([h["minutes"] for h in hist] + [config.get("learner", "weekly_minutes_target")])

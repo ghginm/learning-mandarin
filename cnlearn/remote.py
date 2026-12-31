@@ -350,7 +350,7 @@ def anki_light(log=print) -> int:
     cards of modules started on the site and sync AnkiWeb, so the phone gets them. No maintenance window: reads a
     copy of the server's DB and writes back small updates (switched-on cards, review time per day)."""
     from . import anki
-    if not anki.available():
+    if not anki.available() or anki.reviewing():
         return 0
     with tempfile.NamedTemporaryFile(delete=False, suffix=".db", dir=config.DATA) as f:
         f.write(_fetch_db())

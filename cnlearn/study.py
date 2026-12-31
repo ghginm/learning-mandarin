@@ -477,12 +477,15 @@ def recommend(con) -> dict:
 
 # ---------------------------------------------------------- progress ---
 
+MAX_STEP = 90 * 60   # seconds one step can count for: more means the page was left open, not studied
+
+
 def day_minutes(con) -> dict[str, float]:
     """Minutes of study per day ("YYYY-MM-DD"). Cards count by Anki's own log; the page timer of the Anki step (cards are
     reviewed on the phone, not on the page) is used only for days Anki knows nothing about."""
-    return {r["day"]: r["m"] or 0 for r in db.rows(con, """
+    return {r["day"]: r["m"] or 0 for r in db.rows(con, f"""
         SELECT day, SUM(m) m FROM (
-            SELECT substr(completed_at,1,10) day, seconds/60.0 m FROM attempt_steps
+            SELECT substr(completed_at,1,10) day, MIN(seconds,{MAX_STEP})/60.0 m FROM attempt_steps
             WHERE step <> 'anki' OR substr(completed_at,1,10) NOT IN (SELECT day FROM anki_days)
             UNION ALL SELECT substr(completed_at,1,10), minutes FROM conversations WHERE completed_at IS NOT NULL
             UNION ALL SELECT day, minutes FROM anki_days) GROUP BY day ORDER BY day""")}

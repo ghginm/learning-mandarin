@@ -382,6 +382,14 @@ def due_counts() -> dict:
             "reviewed_today": invoke("getNumCardsReviewedToday")}
 
 
+def reviewing() -> bool:
+    """Is a card open in Anki on this PC right now? (a sync would throw the learner out of the review)"""
+    try:
+        return bool(invoke("guiCurrentCard"))
+    except Exception:
+        return False
+
+
 def sync_ankiweb() -> None:
     invoke("sync", timeout=120)
 

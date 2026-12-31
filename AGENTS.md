@@ -203,7 +203,8 @@ Unsuitable videos: status `skipped` (button in the library). Record the decision
 - **Study time** (`study.day_minutes`): page timers of the steps + conversations + cards. Cards count by Anki's own
   review log (`anki_days`, filled by `anki.refresh_status` at every sync and by `cn remote anki`), because they are
   reviewed on the phone while the page timer shows seconds; the timer is used only for days Anki has no reviews for.
-  The phone must sync with AnkiWeb first. The step's suggested time is the average of the last 7 days with reviews.
+  One step counts for at most 90 min (`MAX_STEP`: a page left
+  open). The phone must sync with AnkiWeb first. The step's suggested time is the average of the last 7 days with reviews.
 - **Expression status:** `new` (not studied) → `introduced` (module started) → `learning` (has Anki reviews)
   → `familiar` (Anki interval ≥ 21 days). A card existing doesn't make an expression learned.
 - **Recommendations** (`study.recommend`): continue what was started → repeat if "almost nothing understood" →
