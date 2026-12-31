@@ -5,6 +5,7 @@ import hashlib
 import json
 import os
 import subprocess
+from datetime import datetime
 from pathlib import Path
 
 import requests
@@ -341,7 +342,27 @@ def refresh_status(con) -> int:
         n += 1
     con.commit()
     update_statuses(con)
+    save_days(con, review_days())
     return n
+
+
+def review_days() -> list[tuple[str, int, float]]:
+    """(day, answers, minutes) from Anki's review log. Anki itself counts at most 60 s per answer."""
+    out: dict[str, list] = {}
+    for d in invoke("deckNames"):
+        if not d.startswith(deck()):     # the deck, its subdecks and custom-study decks named after it
+            continue
+        for r in invoke("cardReviews", deck=d, startID=0):
+            x = out.setdefault(datetime.fromtimestamp(r[0] / 1000).strftime("%Y-%m-%d"), [0, 0])
+            x[0] += 1
+            x[1] += r[7]
+    return [(day, n, round(ms / 60000, 1)) for day, (n, ms) in sorted(out.items())]
+
+
+def save_days(con, days: list) -> None:
+    con.executemany("INSERT INTO anki_days(day,reviews,minutes) VALUES(?,?,?) ON CONFLICT(day) DO UPDATE SET "
+                    "reviews=excluded.reviews, minutes=excluded.minutes WHERE excluded.reviews >= anki_days.reviews", days)
+    con.commit()
 
 
 def update_statuses(con) -> None:

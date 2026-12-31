@@ -34,17 +34,16 @@ def word_days(con) -> list[date]:
 
 
 def minutes_log(con) -> list[tuple[date, float]]:
-    """(day, minutes) of every finished step and conversation, in order."""
-    return sorted((_day(r["t"]), r["m"] or 0) for r in db.rows(
-        con, "SELECT completed_at t, seconds/60.0 m FROM attempt_steps UNION ALL "
-             "SELECT completed_at, minutes FROM conversations WHERE completed_at IS NOT NULL"))
+    """(day, minutes) in order; cards by Anki's own log."""
+    return [(_day(d), m) for d, m in study.day_minutes(con).items()]
 
 
 def active_days(con) -> set[date]:
     return {_day(r["t"]) for r in db.rows(
         con, "SELECT completed_at t FROM attempt_steps UNION SELECT completed_at FROM conversations "
              "WHERE completed_at IS NOT NULL UNION SELECT checked_at FROM clip_checks "
-             "UNION SELECT checked_at FROM reading_checks UNION SELECT checked_at FROM order_checks") if r["t"]}
+             "UNION SELECT checked_at FROM reading_checks UNION SELECT checked_at FROM order_checks "
+             "UNION SELECT day FROM anki_days") if r["t"]}
 
 
 def streaks(days: set[date], today: date) -> tuple[int, int]:

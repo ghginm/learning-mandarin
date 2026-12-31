@@ -477,12 +477,27 @@ def recommend(con) -> dict:
 
 # ---------------------------------------------------------- progress ---
 
+def day_minutes(con) -> dict[str, float]:
+    """Minutes of study per day ("YYYY-MM-DD"). Cards count by Anki's own log; the page timer of the Anki step (cards are
+    reviewed on the phone, not on the page) is used only for days Anki knows nothing about."""
+    return {r["day"]: r["m"] or 0 for r in db.rows(con, """
+        SELECT day, SUM(m) m FROM (
+            SELECT substr(completed_at,1,10) day, seconds/60.0 m FROM attempt_steps
+            WHERE step <> 'anki' OR substr(completed_at,1,10) NOT IN (SELECT day FROM anki_days)
+            UNION ALL SELECT substr(completed_at,1,10), minutes FROM conversations WHERE completed_at IS NOT NULL
+            UNION ALL SELECT day, minutes FROM anki_days) GROUP BY day ORDER BY day""")}
+
+
 def week_minutes(con, start: datetime, end: datetime) -> float:
-    s = con.execute("SELECT COALESCE(SUM(seconds),0) FROM attempt_steps WHERE completed_at >= ? AND completed_at < ?",
-                    (start.isoformat(), end.isoformat())).fetchone()[0]
-    c = con.execute("SELECT COALESCE(SUM(minutes),0) FROM conversations WHERE completed_at >= ? AND completed_at < ?",
-                    (start.isoformat(), end.isoformat())).fetchone()[0]
-    return s / 60 + c
+    a, b = start.date().isoformat(), end.date().isoformat()
+    return sum(m for d, m in day_minutes(con).items() if a <= d < b)
+
+
+def anki_step_minutes(con) -> int:
+    """What a day of cards really takes: the average of the last 7 days with reviews, to 5 minutes."""
+    m = [r["minutes"] for r in db.rows(con, "SELECT minutes FROM anki_days WHERE day < ? ORDER BY day DESC LIMIT 7",
+                                      (datetime.now().date().isoformat(),))]
+    return max(5, 5 * round(sum(m) / len(m) / 5)) if m else step_minutes("anki", "first", 0, 0, 0)
 
 
 def week_summary(con) -> dict:
@@ -492,9 +507,10 @@ def week_summary(con) -> dict:
     fin = con.execute("SELECT COUNT(*) FROM attempts WHERE finished_at >= ?", (ws.isoformat(),)).fetchone()[0]
     convs = len(conversations_this_week(con))
     minutes = round(week_minutes(con, ws, we))
+    cards = con.execute("SELECT COALESCE(SUM(minutes),0) FROM anki_days WHERE day >= ?", (ws.date().isoformat(),)).fetchone()[0]
     target = config.get("learner", "weekly_minutes_target")
     scale = max(minutes, target) or 1  # past the goal the bar keeps growing: goal part + extra part
-    return {"minutes": minutes, "target": target, "pct": min(100, round(100 * minutes / target)) if target else 0,
+    return {"minutes": minutes, "cards": round(cards), "target": target, "pct": min(100, round(100 * minutes / target)) if target else 0,
             "met": bool(target) and minutes >= target, "over": max(0, minutes - target) if target else 0,
             "ratio": round(minutes / target, 1) if target else 0,
             "bar_goal": round(100 * min(minutes, target) / scale), "bar_over": round(100 * max(0, minutes - target) / scale),

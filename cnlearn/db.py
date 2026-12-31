@@ -235,6 +235,13 @@ CREATE TABLE IF NOT EXISTS order_checks (
     UNIQUE (attempt_id, kind, item)
 );
 
+-- time really spent on cards, from Anki's own review log (anki.refresh_days); replaces the page timer of the Anki step
+CREATE TABLE IF NOT EXISTS anki_days (
+    day TEXT PRIMARY KEY,                  -- YYYY-MM-DD, local
+    reviews INTEGER NOT NULL,
+    minutes REAL NOT NULL
+);
+
 -- Anki cards of single words the learner misses by ear (wordcards.py); examples = JSON list of phrases
 CREATE TABLE IF NOT EXISTS word_cards (
     id INTEGER PRIMARY KEY,

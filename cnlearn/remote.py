@@ -348,7 +348,7 @@ def _activate_started(con) -> list[int]:
 def anki_light(log=print) -> int:
     """Between full syncs (scheduled every few minutes, `cn remote anki`): if Anki runs on the PC, switch on the
     cards of modules started on the site and sync AnkiWeb, so the phone gets them. No maintenance window: reads a
-    copy of the server's DB and writes back one small UPDATE."""
+    copy of the server's DB and writes back small updates (switched-on cards, review time per day)."""
     from . import anki
     if not anki.available():
         return 0
@@ -358,9 +358,15 @@ def anki_light(log=print) -> int:
     try:
         con = db.connect(tmp)
         ids = _activate_started(con)
+        anki.sync_ankiweb()               # take what was reviewed on the phone
+        known = {(r["day"], r["reviews"]) for r in db.rows(con, "SELECT day, reviews FROM anki_days")}
+        days = [d for d in anki.review_days() if (d[0], d[1]) not in known]
         con.close()
     finally:
         tmp.unlink(missing_ok=True)
+    if days:
+        ssh(_py(f"from cnlearn import anki, db\nanki.save_days(db.connect(), {days!r})"))
+        log(f"[anki] review time of {len(days)} day(s) sent to the site")
     if ids:
         ssh(_py(f"from cnlearn import db\nc = db.connect()\n"
                 f"c.execute('UPDATE anki_notes SET activated=1 WHERE id IN ({','.join(map(str, ids))})')\n"
@@ -389,6 +395,7 @@ def _pc_jobs(con, log=print, prepare: int = 0, rebuild: list[int] | None = None,
             log(f"[word] skipped: {e}")
     try:
         if anki.available():
+            anki.sync_ankiweb()           # first take what was reviewed on the phone
             anki.sync_notes(con)
             wordcards.sync(con, log)
             _activate_started(con)        # modules started on the site

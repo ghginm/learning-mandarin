@@ -296,7 +296,8 @@ def module_page(request: Request, module_id: int, step: str | None = None):
             steps.append({"key": s, "name": study.STEP_NAMES[s], "done": s in done,
                           "seconds": done.get(s, {}).get("seconds", 0),
                           "open": (step == s) if step else (s == nxt),
-                          "minutes": study.step_minutes(s, att["mode"], vmin, len(items), len(phrases) - later),
+                          "minutes": study.anki_step_minutes(c) if s == "anki" else
+                          study.step_minutes(s, att["mode"], vmin, len(items), len(phrases) - later),
                           "instruction": study.instruction(s, att["mode"]),
                           "phrases": phrases, "later": later,
                           "optional": s == "build" or (s == "speak" and not m["state"]["eligible_speak"])})
@@ -715,8 +716,7 @@ def progress(request: Request):
     hist = study.weekly_history(c, min(26, max(8, trends.weeks_since_start(c))))
     mx = max([h["minutes"] for h in hist] + [config.get("learner", "weekly_minutes_target")])
     convs = db.rows(c, "SELECT * FROM conversations WHERE completed_at IS NOT NULL ORDER BY completed_at DESC")
-    total_minutes = (c.execute("SELECT COALESCE(SUM(seconds),0) FROM attempt_steps").fetchone()[0] / 60
-                     + c.execute("SELECT COALESCE(SUM(minutes),0) FROM conversations").fetchone()[0])
+    total_minutes = sum(study.day_minutes(c).values())
     return render(request, "progress.html", mods=mods, hist=hist, hist_max=mx or 1, rp=reading.progress(c),
                   convs=convs, week=study.week_summary(c), total_minutes=total_minutes)
 

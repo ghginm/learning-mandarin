@@ -176,7 +176,8 @@
             <form method="post" action="/anki/launch"><button class="btn ghost">{{ T("Запустить Anki", "Start Anki") }}</button></form>
           </div>
           {% endif %}
-          <p class="muted small">{{ T("Вне дома: повторяйте в AnkiDroid / AnkiMobile после синхронизации с AnkiWeb. Аудио работает офлайн.", "Away from home: review in AnkiDroid / AnkiMobile after syncing with AnkiWeb. Audio works offline.") }}</p>
+          <p class="muted small">{{ T("Вне дома: повторяйте в AnkiDroid / AnkiMobile после синхронизации с AnkiWeb. Аудио работает офлайн.", "Away from home: review in AnkiDroid / AnkiMobile after syncing with AnkiWeb. Audio works offline.") }}
+            {{ T("Время на карточки берётся из самого Anki. Чтобы оно попало в прогресс, после занятия нажмите синхронизацию в Anki на телефоне.", "The time on cards is taken from Anki itself. For it to reach your progress, press sync in Anki on your phone after reviewing.") }}</p>
         </div>
 
       {% elif s.key == 'speak' %}
@@ -190,7 +191,7 @@
 
       <div class="step-foot">
         {% if s.done %}
-          <span class="ok">✓ {{ T("Выполнено", "Done") }}{% if s.seconds %} · {{ (s.seconds/60)|round|int }} {{ T("мин", "min") }}{% endif %}</span>
+          <span class="ok">✓ {{ T("Выполнено", "Done") }}{% if s.seconds and s.key != 'anki' %} · {{ (s.seconds/60)|round|int }} {{ T("мин", "min") }}{% endif %}</span>
           <button class="link muted small unstep">{{ T("снять отметку", "undo") }}</button>
         {% else %}
           <button class="btn primary complete">{{ T("Отметить выполненным", "Mark as done") }}</button>
