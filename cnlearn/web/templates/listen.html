@@ -33,7 +33,7 @@
 </div>
 
 <div class="card">
-  <p class="small muted">{{ T("Фразы записи в порядке видео. Нажмите на фразу, чтобы перейти к ней.", "The track's phrases in video order. Click a phrase to jump to it.") }}</p>
+  <p class="small muted">{{ T("Все фразы записи в том порядке, в каком они звучат. Нажмите на фразу, чтобы перейти к ней.", "All phrases of the track in the order they sound. Click a phrase to jump to it.") }}</p>
   <ol class="bg-list" id="bg-list">
   {% for it in t["items"] %}
     <li data-t="{{ it.t0 }}" data-t1="{{ it.t1 }}">
@@ -49,6 +49,28 @@
   const rows = [...document.querySelectorAll('#bg-list li')];
   const spans = rows.map(li => [parseFloat(li.dataset.t), parseFloat(li.dataset.t1)]);
   let cur = -1;
+  // A page left open (phone tab) while the track was rebuilt: the audio is new, the list is old → load the new list.
+  const checkFresh = () => {
+    if (!spans.length || !isFinite(a.duration) || Math.abs(a.duration - spans[spans.length - 1][1]) < 1.5) return;
+    let last = 0;
+    try { last = +sessionStorage.getItem('listen-reload') || 0; } catch (e) {}
+    if (Date.now() - last < 60000) return;  // never in a loop
+    try { sessionStorage.setItem('listen-reload', Date.now()); } catch (e) { return; }
+    location.reload();
+  };
+  a.addEventListener('loadedmetadata', checkFresh);
+  a.addEventListener('durationchange', checkFresh);
+  if (a.readyState >= 1) checkFresh();
+  const card = document.querySelector('.listen-card');
+  const show = (row) => {  // keep the current phrase in the part of the screen the pinned player doesn't cover
+    const top = getComputedStyle(card).position === 'sticky' ? Math.max(0, card.getBoundingClientRect().bottom) : 0;
+    const r = row.getBoundingClientRect();
+    if (r.top >= top + 8 && r.bottom <= innerHeight) return;
+    // the player may not be pinned yet: count with its place once it is
+    const pinned = top ? card.offsetHeight + (parseFloat(getComputedStyle(card).top) || 0) : 0;
+    const room = Math.max(0, innerHeight - pinned - r.height);
+    window.scrollBy({top: r.top - pinned - Math.max(12, room / 2), behavior: 'smooth'});
+  };
   a.addEventListener('timeupdate', () => {
     const t = a.currentTime;
     const i = spans.findIndex(([t0, t1]) => t >= t0 && t < t1);
@@ -56,8 +78,7 @@
     if (cur >= 0) rows[cur].classList.remove('now');
     cur = i;
     rows[i].classList.add('now');
-    const r = rows[i].getBoundingClientRect();
-    if (r.top < 140 || r.bottom > window.innerHeight) rows[i].scrollIntoView({block: 'center', behavior: 'smooth'});
+    show(rows[i]);
   });
   rows.forEach(li => li.addEventListener('click', () => { a.currentTime = parseFloat(li.dataset.t); a.play(); }));
 })();
